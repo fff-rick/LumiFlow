@@ -1,6 +1,6 @@
 # G02：点赞、收藏持久化验收及切换
 
-实现分支 `fix/g02-interaction-durability` 从 `origin/main@3903bfa` 创建，独立工作区 `/home/xin/work/LumiFlow-g02`。不包含原工作区的 Query/Worker 改动。
+实现分支 `fix/g02-interaction-durability` 从 `origin/main@3903bfa` 创建，独立工作区 `/home/xin/work/LumiFlow-g02`。不包含原工作区的 Query/Worker 改动。实现提交 [ae08318](https://github.com/fff-rick/LumiFlow/commit/ae083182c1f02c0dd807a679427dba01ab806226)，独立 [PR #18](https://github.com/fff-rick/LumiFlow/pull/18)（待合并）。
 
 ## 写入保证
 
@@ -45,7 +45,7 @@ go build ./cmd/feed ./cmd/worker
 
 本机的 `/home/xin/work/.git` 是无效父目录仓库，Go 自动探测 VCS 会在该目录失败。本轮 vet/build 使用 `-buildvcs=false` 完成，不修改项目构建配置。普通 clone 可运行上面的默认命令。
 
-验收依赖保留供检查，完成后只清理本包容器：
+脚本默认保留验收依赖供检查。本轮验收后已执行以下命令，只清理本包容器：
 
 ```bash
 docker compose -f acceptance/g02/compose.yaml down --volumes
