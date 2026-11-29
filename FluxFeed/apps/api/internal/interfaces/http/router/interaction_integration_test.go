@@ -41,6 +41,9 @@ func TestG02ServerProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Match the production database pool for k6 measurements.
+	sqlDB.SetMaxOpenConns(50)
+	sqlDB.SetMaxIdleConns(10)
 	cfg := &infraconfig.Config{
 		JWT:        infraconfig.JWTConfig{Secret: "g02-acceptance-secret", AccessTTL: "15m"},
 		Redis:      infraconfig.RedisConfig{Addr: os.Getenv("G02_SERVER_REDIS")},
@@ -119,14 +122,36 @@ func startG02Server(t *testing.T, redisAddr, kafkaAddr string) (string, func()) 
 	var once sync.Once
 	stop := func() { once.Do(func() { _ = cmd.Process.Kill(); _ = cmd.Wait(); _ = logFile.Close() }) }
 	t.Cleanup(stop)
+	t.Cleanup(func() {
+		if t.Failed() {
+			logs, _ := os.ReadFile(logFile.Name())
+			lines := strings.Split(string(logs), "\n")
+			var failures []string
+			for i, line := range lines {
+				if strings.Contains(line, "Error ") && !(strings.Contains(line, "persistence/message/gorm.go") && strings.Contains(line, "Error 1062")) {
+					failures = append(failures, line)
+					if i+1 < len(lines) {
+						failures = append(failures, lines[i+1])
+					}
+					if len(failures) >= 40 {
+						break
+					}
+				}
+			}
+			if len(failures) > 0 {
+				t.Logf("API subprocess SQL failures (first 20, duplicate notification errors omitted):\n%s", strings.Join(failures, "\n"))
+			}
+		}
+	})
 	ready := make(chan string, 1)
 	go func() {
 		scanner := bufio.NewScanner(stdout)
 		for scanner.Scan() {
 			if strings.HasPrefix(scanner.Text(), "G02_READY=") {
 				ready <- strings.TrimPrefix(scanner.Text(), "G02_READY=")
-				return
+				continue
 			}
+			_, _ = fmt.Fprintln(logFile, scanner.Text())
 		}
 		ready <- ""
 	}()

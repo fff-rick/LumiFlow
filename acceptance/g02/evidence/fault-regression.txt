@@ -1,0 +1,41 @@
+ Container lumiflow-g02-mysql-1 Running
+ Container lumiflow-g02-redis-1 Running
+ Container lumiflow-g02-kafka-1 Running
+ Container lumiflow-g02-mysql-1 Waiting
+ Container lumiflow-g02-redis-1 Waiting
+ Container lumiflow-g02-kafka-1 Waiting
+ Container lumiflow-g02-mysql-1 Healthy
+ Container lumiflow-g02-kafka-1 Healthy
+ Container lumiflow-g02-redis-1 Healthy
+=== RUN   TestActionCommitBeforeCache
+=== RUN   TestActionCommitBeforeCache/cache_failure_after_commit
+=== RUN   TestActionCommitBeforeCache/commit_failure
+--- PASS: TestActionCommitBeforeCache (0.00s)
+    --- PASS: TestActionCommitBeforeCache/cache_failure_after_commit (0.00s)
+    --- PASS: TestActionCommitBeforeCache/commit_failure (0.00s)
+PASS
+ok  	FluxFeed/internal/application/interaction	1.038s
+=== RUN   TestGetStatsIgnoresLegacyCountersOnJSONMiss
+--- PASS: TestGetStatsIgnoresLegacyCountersOnJSONMiss (0.00s)
+=== RUN   TestInvalidateVideoStatClearsL1EvenWhenRedisFails
+--- PASS: TestInvalidateVideoStatClearsL1EvenWhenRedisFails (0.00s)
+PASS
+ok  	FluxFeed/internal/infra/cache	1.043s
+=== RUN   TestG02DurabilityIntegration
+=== RUN   TestG02DurabilityIntegration/like
+=== RUN   TestG02DurabilityIntegration/favorite
+=== RUN   TestG02DurabilityIntegration/transaction_rollback
+=== RUN   TestG02DurabilityIntegration/Kafka_unavailable
+=== RUN   TestG02DurabilityIntegration/Redis_unavailable
+=== RUN   TestG02DurabilityIntegration/Redis_and_Kafka_unavailable
+=== NAME  TestG02DurabilityIntegration
+    interaction_integration_test.go:440: passed: SQL-before-success, duplicates, 64 mixed concurrent writes, lost responses, rollback, unreachable Kafka/Redis, SIGKILL/restart and legacy-cache isolation
+--- PASS: TestG02DurabilityIntegration (22.56s)
+    --- PASS: TestG02DurabilityIntegration/like (0.83s)
+    --- PASS: TestG02DurabilityIntegration/favorite (0.48s)
+    --- PASS: TestG02DurabilityIntegration/transaction_rollback (0.04s)
+    --- PASS: TestG02DurabilityIntegration/Kafka_unavailable (0.64s)
+    --- PASS: TestG02DurabilityIntegration/Redis_unavailable (9.22s)
+    --- PASS: TestG02DurabilityIntegration/Redis_and_Kafka_unavailable (9.18s)
+PASS
+ok  	FluxFeed/internal/interfaces/http/router	23.608s

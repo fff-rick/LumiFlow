@@ -1,0 +1,44 @@
+[
+  {
+    "mode": "hot",
+    "vus": 2,
+    "sourceRunID": "20261129T074503Z-286734",
+    "summary": "hot-2vu.summary.json",
+    "sql": "hot-2vu.sql.json"
+  },
+  {
+    "mode": "hot",
+    "vus": 10,
+    "sourceRunID": "20261129T074503Z-286734",
+    "summary": "hot-10vu.summary.json",
+    "sql": "hot-10vu.sql.json"
+  },
+  {
+    "mode": "hot",
+    "vus": 30,
+    "sourceRunID": "20261129T073635Z-276062",
+    "summary": "hot-30vu.summary.json",
+    "sql": "hot-30vu.sql.json"
+  },
+  {
+    "mode": "spread",
+    "vus": 2,
+    "sourceRunID": "20261129T074120Z-282328",
+    "summary": "spread-2vu.summary.json",
+    "sql": "spread-2vu.sql.json"
+  },
+  {
+    "mode": "spread",
+    "vus": 10,
+    "sourceRunID": "20261129T074308Z-284348",
+    "summary": "spread-10vu.summary.json",
+    "sql": "spread-10vu.sql.json"
+  },
+  {
+    "mode": "spread",
+    "vus": 30,
+    "sourceRunID": "20261129T074308Z-284348",
+    "summary": "spread-30vu.summary.json",
+    "sql": "spread-30vu.sql.json"
+  }
+]

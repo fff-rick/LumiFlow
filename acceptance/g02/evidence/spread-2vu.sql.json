@@ -1,0 +1,51 @@
+{
+  "mode": "spread",
+  "vus": 2,
+  "iterations": 50,
+  "actionRows": 4,
+  "expectedActionRows": 4,
+  "stats": [
+    {
+      "VideoID": 22,
+      "LikeCount": 0,
+      "CommentCount": 0,
+      "FavoriteCount": 0,
+      "CreatedAt": "2026-11-29T07:41:28.49Z",
+      "UpdatedAt": "2026-11-29T07:41:28.49Z"
+    },
+    {
+      "VideoID": 23,
+      "LikeCount": 0,
+      "CommentCount": 0,
+      "FavoriteCount": 0,
+      "CreatedAt": "2026-11-29T07:41:28.499Z",
+      "UpdatedAt": "2026-11-29T07:41:28.499Z"
+    },
+    {
+      "VideoID": 24,
+      "LikeCount": 1,
+      "CommentCount": 0,
+      "FavoriteCount": 1,
+      "CreatedAt": "2026-11-29T07:41:28.515Z",
+      "UpdatedAt": "2026-11-29T07:41:37.303Z"
+    },
+    {
+      "VideoID": 25,
+      "LikeCount": 0,
+      "CommentCount": 0,
+      "FavoriteCount": 0,
+      "CreatedAt": "2026-11-29T07:41:28.532Z",
+      "UpdatedAt": "2026-11-29T07:41:37.75Z"
+    }
+  ],
+  "expectedCounts": {
+    "22": 0,
+    "23": 0,
+    "24": 1,
+    "25": 0
+  },
+  "mismatches": [],
+  "feedConvergenceMS": 13,
+  "k6Passed": true,
+  "passed": true
+}
