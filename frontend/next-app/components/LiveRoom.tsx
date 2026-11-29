@@ -2,12 +2,18 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { FormEvent, useEffect, useState } from "react"
+import { FormEvent, useEffect, useRef, useState } from "react"
 import { Centrifuge } from "centrifuge"
 import AppNav from "@/components/AppNav"
 import HLSPlayer from "@/components/HLSPlayer"
 import { useSession } from "@/components/SessionProvider"
 import WHEPPlayer from "@/components/WHEPPlayer"
+import {
+  giftStorageKey,
+  PendingGift,
+  readPendingGift,
+  submitGift,
+} from "@/lib/gift-request"
 
 type Room = {
   room_id: number
@@ -28,14 +34,7 @@ type Message = {
 type FloatingMessage = Message & { lane: number }
 type Gift = { gift_id: number; name: string; price: number }
 type Wallet = { balance: number }
-type GiftSendResult = {
-  order: {
-    order_no: string
-    gift_name: string
-    gift_count: number
-    total_amount: number
-  }
-}
+type GiftState = { scope: string; pending: PendingGift | null; error: string }
 type Subscription = { channel: string; token: string }
 type JoinResponse = {
   stats?: Stats
@@ -72,6 +71,9 @@ export default function LiveRoom({ roomId }: { roomId: string }) {
   const [gifts, setGifts] = useState<Gift[]>([])
   const [balance, setBalance] = useState<number | null>(null)
   const [sendingGiftId, setSendingGiftId] = useState<number | null>(null)
+  const [giftState, setGiftState] = useState<GiftState | null>(null)
+  const giftBusy = useRef(false)
+  const giftScope = useRef("")
   const [crediting, setCrediting] = useState(false)
   const [joined, setJoined] = useState(false)
   const [heartbeatSeconds, setHeartbeatSeconds] = useState(20)
@@ -89,6 +91,34 @@ export default function LiveRoom({ roomId }: { roomId: string }) {
   )
   const [credentials, setCredentials] = useState<MediaCredentials | null>(null)
   const [notice, setNotice] = useState("")
+  const scope = `${user?.id ?? ""}:${roomId}`
+  const currentGiftState = giftState?.scope === scope ? giftState : null
+  const pendingGift = currentGiftState?.pending
+
+  useEffect(() => {
+    giftScope.current = scope
+    if (!user?.id) return
+    const userID = user.id
+    const refresh = () => {
+      if (giftScope.current === scope)
+        setGiftState(loadGiftState(userID, roomId))
+    }
+    void Promise.resolve().then(refresh)
+    const onStorage = (event: StorageEvent) => {
+      if (
+        event.key === null ||
+        event.key === giftStorageKey(userID, Number(roomId))
+      )
+        refresh()
+    }
+    window.addEventListener("storage", onStorage)
+    window.addEventListener("focus", refresh)
+    return () => {
+      giftScope.current = ""
+      window.removeEventListener("storage", onStorage)
+      window.removeEventListener("focus", refresh)
+    }
+  }, [user?.id, roomId, scope])
 
   useEffect(() => {
     let active = true
@@ -303,29 +333,62 @@ export default function LiveRoom({ roomId }: { roomId: string }) {
     event.currentTarget.reset()
   }
 
-  async function sendGift(gift: Gift) {
-    if (!joined) return setNotice("进入直播间后才可以赠送礼物。")
-    setSendingGiftId(gift.gift_id)
-    const result = await post<GiftSendResult>(
-      `/api/platform/v1/rooms/${roomId}/gifts`,
-      { gift_id: gift.gift_id, count: 1 },
-      { "Idempotency-Key": crypto.randomUUID() }
-    )
-    setSendingGiftId(null)
-    if (!result.ok) return setNotice(result.message)
-    const message: Message = {
-      message_id: `gift:${result.data.order.order_no}`,
-      nickname: user?.nickname || "我",
-      type: "gift",
-      gift_name: result.data.order.gift_name,
-      count: result.data.order.gift_count,
+  async function sendGift(gift?: Gift, requestID?: string) {
+    if (!user || giftBusy.current) return
+    if (!requestID && !joined) return setNotice("进入直播间后才可以赠送礼物。")
+    giftBusy.current = true
+    setSendingGiftId(gift?.gift_id ?? pendingGift?.giftID ?? 0)
+    const userID = user.id
+    try {
+      const result = await submitGift({
+        storage: window.localStorage,
+        locks: navigator.locks,
+        userID,
+        roomID: Number(roomId),
+        giftID: gift?.gift_id,
+        requestID,
+      })
+      if (giftScope.current !== scope) return
+      setNotice(result.message)
+      if (result.state === "confirmed") {
+        const message: Message = {
+          message_id: `gift:${result.order.order_no}`,
+          nickname: user.nickname || "我",
+          type: "gift",
+          gift_name: result.order.gift_name,
+          count: result.order.gift_count,
+        }
+        setMessages((current) => appendUniqueMessage(current, message))
+        setFloatingMessages((current) =>
+          appendFloatingMessage(current, message)
+        )
+      }
+      // A replay has already been charged; always reload instead of subtracting locally.
+      const wallet = await get<Wallet>(
+        "/api/platform/v1/wallet",
+        AbortSignal.timeout(10000)
+      )
+      if (giftScope.current !== scope) return
+      setBalance(wallet?.balance ?? null)
+      if (!wallet && result.state === "confirmed") {
+        setNotice(
+          `${result.message} 余额暂不可用，送礼已成功，请勿为刷新余额重新送礼。`
+        )
+      }
+    } catch (error) {
+      if (giftScope.current === scope) {
+        setNotice(
+          error instanceof Error
+            ? error.message
+            : "无法安全保存送礼记录，请检查浏览器存储设置。"
+        )
+      }
+    } finally {
+      giftBusy.current = false
+      setSendingGiftId(null)
+      if (giftScope.current === scope)
+        setGiftState(loadGiftState(userID, roomId))
     }
-    setMessages((current) => appendUniqueMessage(current, message))
-    setFloatingMessages((current) => appendFloatingMessage(current, message))
-    setBalance((current) =>
-      current === null ? current : current - result.data.order.total_amount
-    )
-    setNotice(`已送出 ${result.data.order.gift_name}。`)
   }
 
   async function creditWallet() {
@@ -382,10 +445,37 @@ export default function LiveRoom({ roomId }: { roomId: string }) {
     setNotice("直播已结束，请在 OBS 中停止推流。")
   }
 
+  const giftRecovery = user && (
+    <div className="mt-3 space-y-2 text-xs text-amber-200" role="status">
+      {currentGiftState?.error && <p>{currentGiftState.error}</p>}
+      {pendingGift && (
+        <>
+          <p>
+            有一笔礼物尚待确认（数量 {pendingGift.count}
+            ）。请先确认原请求，重复确认不会再次扣款。
+          </p>
+          <button
+            className="w-full rounded-lg border border-amber-300/40 px-3 py-2 hover:bg-amber-300/10 disabled:opacity-50"
+            disabled={
+              sendingGiftId !== null || Boolean(currentGiftState?.error)
+            }
+            onClick={() => sendGift(undefined, pendingGift.requestID)}
+            type="button"
+          >
+            {sendingGiftId !== null ? "正在确认…" : "重试确认上一笔礼物"}
+          </button>
+        </>
+      )}
+    </div>
+  )
+
   if (!room)
     return (
       <main className="grid min-h-svh place-items-center bg-zinc-950 p-6 text-zinc-300">
-        {notice || "正在载入直播间…"}
+        <div>
+          {notice || "正在载入直播间…"}
+          {giftRecovery}
+        </div>
       </main>
     )
 
@@ -568,7 +658,10 @@ export default function LiveRoom({ roomId }: { roomId: string }) {
                       !joined ||
                       balance === null ||
                       balance < gift.price ||
-                      sendingGiftId !== null
+                      sendingGiftId !== null ||
+                      !currentGiftState ||
+                      Boolean(currentGiftState.error) ||
+                      Boolean(pendingGift)
                     }
                     key={gift.gift_id}
                     onClick={() => sendGift(gift)}
@@ -581,6 +674,7 @@ export default function LiveRoom({ roomId }: { roomId: string }) {
                   </button>
                 ))}
               </div>
+              {giftRecovery}
               {user && (
                 <button
                   className="mt-3 w-full rounded-lg border border-dashed border-amber-300/30 py-2 text-xs text-amber-200 hover:bg-amber-300/10 disabled:opacity-50"
@@ -712,9 +806,30 @@ export default function LiveRoom({ roomId }: { roomId: string }) {
   )
 }
 
-async function get<T>(url: string): Promise<T | null> {
+function loadGiftState(userID: number, roomId: string): GiftState {
+  const scope = `${userID}:${roomId}`
   try {
-    const response = await fetch(url, { cache: "no-store" })
+    const pending = readPendingGift(window.localStorage, userID, Number(roomId))
+    return {
+      scope,
+      pending,
+      error: navigator.locks
+        ? ""
+        : "当前浏览器暂不支持安全送礼，请更新浏览器后再试。",
+    }
+  } catch {
+    return {
+      scope,
+      pending: null,
+      error:
+        "送礼记录无法读取，请恢复浏览器存储后再试。已有请求可能已扣款，请勿清除记录后重新送礼。",
+    }
+  }
+}
+
+async function get<T>(url: string, signal?: AbortSignal): Promise<T | null> {
+  try {
+    const response = await fetch(url, { cache: "no-store", signal })
     return response.ok ? ((await response.json()) as T) : null
   } catch {
     return null

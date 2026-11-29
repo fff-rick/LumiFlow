@@ -134,6 +134,10 @@ func (s *Service) Send(ctx context.Context, roomID, userID, giftID, count int64,
 		UserID: userID, AnchorID: v.AnchorID, RoomID: roomID, GiftID: giftID, Count: count,
 	})
 	if err != nil {
+		// A committed order must remain recoverable after catalog changes or a lost commit response.
+		if replay, ok, replayErr := s.replay(ctx, roomID, userID, giftID, count, requestID); ok || replayErr != nil {
+			return replay, replayErr
+		}
 		return SendResult{}, err
 	}
 	return SendResult{Order: order, IdempotentReplay: replay, EventQueued: !replay}, nil

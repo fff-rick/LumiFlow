@@ -1,0 +1,40 @@
+{
+  "baseURL": "http://127.0.0.1:8080",
+  "mysqlContainer": "lumiflow-mysql-1",
+  "commerceDatabase": "commerce",
+  "roomDatabase": "room",
+  "roomID": 0,
+  "giftID": 1,
+  "creditTarget": 100000,
+  "users": [
+    {
+      "account": "g01-a@example.test",
+      "password": "ChangeMe-G01-A-2026!",
+      "nickname": "G01主播A"
+    },
+    {
+      "account": "g01-b@example.test",
+      "password": "ChangeMe-G01-B-2026!",
+      "nickname": "G01观众B"
+    },
+    {
+      "account": "g01-load1@example.test",
+      "password": "ChangeMe-G01-L1-2026!",
+      "nickname": "G01压测1"
+    },
+    {
+      "account": "g01-load2@example.test",
+      "password": "ChangeMe-G01-L2-2026!",
+      "nickname": "G01压测2"
+    }
+  ],
+  "load": {
+    "vus": 2,
+    "iterations": 20,
+    "copies": 3,
+    "paceSeconds": 1,
+    "maxDuration": "10m",
+    "p95MS": 300,
+    "p99MS": 1000
+  }
+}

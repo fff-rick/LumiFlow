@@ -128,3 +128,37 @@ func TestOrderOwnership(t *testing.T) {
 		t.Fatalf("err=%v", err)
 	}
 }
+
+func TestSendRecoversCommittedOrderAfterCreateFailure(t *testing.T) {
+	existing := Order{OrderNo: "G1", RequestID: "req-12345678", UserID: 7, RoomID: 9, GiftID: 1, GiftCount: 1, Status: "SUCCESS"}
+	for _, cause := range []error{ErrGiftOffline, ErrGiftNotFound, errors.New("commit response lost")} {
+		t.Run(cause.Error(), func(t *testing.T) {
+			store := &fakeStore{request: existing, err: cause}
+			svc := NewService(store, fakeRooms{v: room.Room{ID: 9, AnchorID: 11, Status: room.StatusLiving}}, fakeLimiter{allowed: true}, testConfig(), "live.gift.v1")
+			got, err := svc.Send(context.Background(), 9, 7, 1, 1, existing.RequestID)
+			if err != nil || !got.IdempotentReplay || got.EventQueued || got.Order.OrderNo != existing.OrderNo {
+				t.Fatalf("result=%+v err=%v", got, err)
+			}
+		})
+	}
+}
+
+func TestSendRecoveryRejectsDifferentParameters(t *testing.T) {
+	existing := Order{OrderNo: "G1", RequestID: "req-12345678", UserID: 7, RoomID: 9, GiftID: 1, GiftCount: 1, Status: "SUCCESS"}
+	for _, params := range [][4]int64{{9, 8, 1, 1}, {10, 7, 1, 1}, {9, 7, 2, 1}, {9, 7, 1, 2}} {
+		store := &fakeStore{request: existing, err: ErrGiftOffline}
+		svc := NewService(store, fakeRooms{v: room.Room{ID: params[0], AnchorID: 11, Status: room.StatusLiving}}, fakeLimiter{allowed: true}, testConfig(), "live.gift.v1")
+		if _, err := svc.Send(context.Background(), params[0], params[1], params[2], params[3], existing.RequestID); !errors.Is(err, ErrIdempotencyConflict) {
+			t.Fatalf("params=%v err=%v", params, err)
+		}
+	}
+}
+
+func TestSendWithoutCommittedOrderRetainsOriginalRejection(t *testing.T) {
+	for _, cause := range []error{ErrGiftOffline, ErrInsufficientBalance} {
+		svc := NewService(&fakeStore{err: cause}, fakeRooms{v: room.Room{ID: 9, AnchorID: 11, Status: room.StatusLiving}}, fakeLimiter{allowed: true}, testConfig(), "live.gift.v1")
+		if _, err := svc.Send(context.Background(), 9, 7, 1, 1, "req-12345678"); !errors.Is(err, cause) {
+			t.Fatalf("err=%v want=%v", err, cause)
+		}
+	}
+}

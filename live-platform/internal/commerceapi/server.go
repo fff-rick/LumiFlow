@@ -149,12 +149,18 @@ func (s *Server) sendGift(w http.ResponseWriter, r *http.Request, userID int64) 
 		return
 	}
 	var in struct {
-		GiftID int64 `json:"gift_id"`
-		Count  int64 `json:"count"`
+		GiftID         int64  `json:"gift_id"`
+		Count          int64  `json:"count"`
+		ExpectedUserID *int64 `json:"expected_user_id"`
 	}
 	if err := decodeJSON(w, r, 8<<10, &in); err != nil || in.GiftID <= 0 {
 		s.giftMetric("rejected")
 		writeError(w, 400, "BAD_REQUEST", "valid gift_id and count are required")
+		return
+	}
+	if in.ExpectedUserID != nil && *in.ExpectedUserID != userID {
+		s.giftMetric("rejected")
+		writeError(w, 409, "GIFT_USER_CHANGED", "account changed; switch back to the original account before confirming this gift")
 		return
 	}
 	result, err := s.gifts.Send(r.Context(), roomID, userID, in.GiftID, in.Count, requestID)
