@@ -50,6 +50,7 @@ type HotScoreRecorder interface {
 // StatCache 同步 Feed 展示所需的视频互动计数缓存。
 type StatCache interface {
 	SetVideoStat(ctx context.Context, stat *domaininteraction.VideoStat) error
+	InvalidateVideoStat(ctx context.Context, videoID int64) error
 }
 
 type Option func(*Service)
@@ -143,14 +144,15 @@ func WithHotScoreRecorder(recorder HotScoreRecorder) Option {
 	}
 }
 
-// WithStatCache 为评论写入后的 Feed 计数展示启用缓存同步。
+// WithStatCache 为互动写入启用提交后的 Feed 计数缓存同步或失效。
 func WithStatCache(cache StatCache) Option {
 	return func(s *Service) {
 		s.statCache = cache
 	}
 }
 
-// WithAsyncActionPipeline 为点赞收藏启用 Redis 快速写和 MQ 异步落库。
+// WithAsyncActionPipeline 保留旧异步路径供隔离复现。
+// Deprecated: 公开写入禁止启用；Redis 与消息发布之间存在丢写窗口。
 func WithAsyncActionPipeline(store ActionStateStore, publisher ActionEventPublisher) Option {
 	return func(s *Service) {
 		s.actionStateStore = store
@@ -399,6 +401,12 @@ func (s *Service) setActionSync(ctx context.Context, userID int64, videoID int64
 		result.LikeCount = count
 	} else {
 		result.FavoriteCount = count
+	}
+	if s.statCache != nil {
+		// 提交后只失效缓存，避免并发请求用较早的计数覆盖较新的结果；丢响应也执行清理。
+		cacheCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 300*time.Millisecond)
+		_ = s.statCache.InvalidateVideoStat(cacheCtx, action.VideoID)
+		cancel()
 	}
 	s.recordActionHotScore(ctx, action.VideoID, action.ActionType, delta)
 	if action.ActionType == domaininteraction.ActionTypeLike && action.Active() && delta > 0 {

@@ -171,9 +171,6 @@ func Register(g *gin.Engine, cfg *infraconfig.Config, db *sql.DB) error {
 				interactionOptions = append(interactionOptions, applicationinteraction.WithCommentEventPublisher(publisher))
 			}
 		}
-		if feedCache != nil {
-			interactionOptions = append(interactionOptions, applicationinteraction.WithAsyncActionPipeline(feedCache, eventPublisher))
-		}
 	}
 	messageWriter := NewMessageWriter(messageService)
 	interactionOptions = append(interactionOptions, applicationinteraction.WithMessageWriter(messageWriter))

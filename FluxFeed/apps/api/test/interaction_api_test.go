@@ -120,6 +120,13 @@ func (c *memoryInteractionStatCache) SetVideoStat(ctx context.Context, stat *dom
 	return nil
 }
 
+func (c *memoryInteractionStatCache) InvalidateVideoStat(ctx context.Context, videoID int64) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.stats, videoID)
+	return nil
+}
+
 func (c *memoryInteractionStatCache) StatForTest(videoID int64) *domaininteraction.VideoStat {
 	c.mu.Lock()
 	defer c.mu.Unlock()

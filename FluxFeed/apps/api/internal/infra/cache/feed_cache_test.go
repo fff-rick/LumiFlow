@@ -5,6 +5,7 @@ import (
 	domaininteraction "FluxFeed/internal/domain/interaction"
 	"context"
 	"encoding/json"
+	"fmt"
 	"sort"
 	"testing"
 	"time"
@@ -160,7 +161,7 @@ func TestActionStatFallsBackToInitialStat(t *testing.T) {
 	}
 }
 
-func TestGetStatsReadsShardedCountersOnJSONMiss(t *testing.T) {
+func TestGetStatsIgnoresLegacyCountersOnJSONMiss(t *testing.T) {
 	ctx := context.Background()
 	videoID := int64(1003)
 	redisClient := newActionStatFakeRedis()
@@ -173,16 +174,16 @@ func TestGetStatsReadsShardedCountersOnJSONMiss(t *testing.T) {
 		"like_count":     "1",
 		"favorite_count": "1",
 	}
+	redisClient.values[fmt.Sprintf("video:stat:v1:%d", videoID)] = `{"like_count":999}`
 	stats, err := getStats(ctx, redisClient, []int64{videoID})
 	if err != nil {
 		t.Fatalf("GetStats: %v", err)
 	}
-	stat := stats[videoID]
-	if stat == nil || stat.LikeCount != 3 || stat.FavoriteCount != 1 || stat.CommentCount != 1 {
-		t.Fatalf("unexpected stats: %+v", stats)
+	if len(stats) != 0 {
+		t.Fatalf("legacy counters must miss so Feed reloads SQL: %+v", stats)
 	}
-	if _, ok := redisClient.values[feedStatKey(videoID)]; !ok {
-		t.Fatalf("expected sharded stat to be written back to JSON cache")
+	if _, ok := redisClient.values[feedStatKey(videoID)]; ok {
+		t.Fatal("legacy counters must not repopulate the JSON cache")
 	}
 }
 
@@ -289,5 +290,37 @@ func TestJitterTTLIsStableAndSpread(t *testing.T) {
 	}
 	if first < base+base/10 || first > base+base/5 {
 		t.Fatalf("jitter outside expected range: %s", first)
+	}
+}
+
+type statDeleteRedis struct {
+	redisWatchCmdable
+	err     error
+	deleted []string
+}
+
+func (r *statDeleteRedis) Del(ctx context.Context, keys ...string) *redis.IntCmd {
+	r.deleted = append(r.deleted, keys...)
+	return redis.NewIntResult(1, r.err)
+}
+func TestInvalidateVideoStatClearsL1EvenWhenRedisFails(t *testing.T) {
+	for _, fail := range []bool{false, true} {
+		client := &statDeleteRedis{}
+		if fail {
+			client.err = fmt.Errorf("redis unavailable")
+		}
+		cache := NewFeedCache(client)
+		key := feedStatKey(1001)
+		cache.local.set(key, []byte(`{"like_count":99}`), time.Minute)
+		err := cache.InvalidateVideoStat(context.Background(), 1001)
+		if (err != nil) != fail {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if _, ok := cache.local.get(key); ok {
+			t.Fatal("L1 must be invalidated even when Redis fails")
+		}
+		if len(client.deleted) != 1 || client.deleted[0] != "video:stat:v2:1001" {
+			t.Fatalf("unexpected invalidation: %v", client.deleted)
+		}
 	}
 }
