@@ -1,55 +1,60 @@
-# G02 模块测试与 k6 结果（2026-11-29）
+# G02 修复与复验（2026-11-30）
 
-**本轮未通过完整验收门槛。** 热门视频 30 VU 的延迟超标；分散视频 10/30 VU 触发 MySQL 死锁并返回 500。六组最终 SQL 与重启 Feed 对账一致，但这不能替代请求零错误门槛。G02 状态改回待验收。
+**六组固定迭代矩阵与约 8 分 54 秒持续负载全部通过，G02 本地验收通过。** 前轮失败记录保留在 [2026-11-29 报告](LOAD-REPORT-20261129.md)，中间候选失败也已归档；本轮没有放宽延迟或正确性门槛。
 
-## 环境与负载
+## 实现
 
-- Linux WSL2，8 个可用逻辑 CPU；Docker Desktop 29.8.0；k6 2.2.0。
-- 真实 MySQL 8.4 / Redis 7.4 / Kafka 4.3.1；独立 `fluxfeed_g02` 数据库，无其他压测同时运行。
-- FluxFeed 正式 Router、鉴权、Service、Repository；无 race 的独立 API 子进程，SQL 池 50 open / 10 idle，入口配额 10,000 RPS。登录/JWT 签发和夹具准备在测量前完成。
-- hot：所有用户写同一视频；spread：每个用户写自己的视频。每组 50 次迭代/VU，包含同一用户的 batch 并发。每次 16 写 + 1 Feed 读；最后一半用户有效、一半取消。
-- 默认门槛：写请求 p95 < 300ms、p99 < 1000ms；HTTP/业务断言错误 0；迭代及请求数完整；SQL 行数/状态/计数和重启 Feed 相符。
+- `0f1521e`：首次行为先通过唯一键主键自赋值插入取消态占位，再锁定真实记录；消除“锁缺失行 → 插入”的已知 gap 锁死锁来源。仅对 1213 最多尝试 3 次完整事务，随机等待 5～20ms，遵守取消/deadline；每次重新初始化状态和增量。不重试 1205 或结果不明确的网络错误。
+- `b783b63`：点赞/收藏以视频共享锁保护可互动状态；无状态变化只读统计。状态变化先在同事务失效用户兴趣，再原子更新目标计数字段、读取计数并提交，缩短热点统计行持锁时间。评论路径保留视频写锁；缺统计行仍整笔回滚。重复通知先查已存在消息，首次并发创建仍由唯一索引去重。
+- `7d2bd30`：固定 utf8mb4 的 FluxFeed MySQL 连接启用驱动 `interpolateParams=true`，由驱动转义参数，减少临时 prepare/execute/close 往返；测试 DSN 同样启用该选项。未改事务隔离、连接池大小、数据库持久化参数或 schema。[驱动说明](https://github.com/go-sql-driver/mysql#interpolateparams)。
 
-## 结果
+公开写入仍是 SQL 提交成功后失效缓存，Redis/Kafka 故障不改变权威写入结果；没有把已提交业务放入后台 goroutine。热度和通知保持原有尽力处理语义。独立工作区没有带入原 Query/Worker 改动。
 
-下表仅统计 `phase=load` 请求，共 **71,400** 次（67,200 写、4,200 Feed 读）；24 个参数/鉴权案例在每组 setup 中单独执行，六组均通过。RPS 是该组实测负载请求率，p95/p99 只统计写请求的 HTTP 耗时。业务断言失败可能与 HTTP 错误重合，不应将两列相加。
+## 测量范围与门槛
 
-| 分布 | VU | 负载请求 | 请求/秒 | 写 p95 / p99（ms） | HTTP 错误 | 断言失败 | 最终 SQL/重启 Feed | 全部门槛 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| hot | 2 | 1,700 | 151.33 | 41.24 / 50.78 | 0 (0.000%) | 0 | 通过 | [通过](evidence/hot-2vu.summary.json) |
-| hot | 10 | 8,500 | 136.18 | 249.39 / 322.59 | 0 (0.000%) | 0 | 通过 | [通过](evidence/hot-10vu.summary.json) |
-| hot | 30 | 25,500 | 141.45 | 828.55 / 1248.29 | 0 (0.000%) | 0 | 通过 | [未通过](evidence/hot-30vu.summary.json) |
-| spread | 2 | 1,700 | 187.43 | 41.02 / 57.94 | 0 (0.000%) | 0 | 通过 | [通过](evidence/spread-2vu.summary.json) |
-| spread | 10 | 8,500 | 477.82 | 88.44 / 117.70 | 19 (0.224%) | 19 | 通过 | [未通过](evidence/spread-10vu.summary.json) |
-| spread | 30 | 25,500 | 724.54 | 172.70 / 237.91 | 169 (0.663%) | 174 | 通过 | [未通过](evidence/spread-30vu.summary.json) |
+真实 MySQL 8.4 / Redis 7.4 / Kafka 4.3.1，独立数据库；正式 FluxFeed Router/鉴权/Service/Repository，无 race 的 API 子进程，50 open / 10 idle 连接池。环境版本及候选完整 SHA 见 [environment.json](evidence/20261130/environment.json)。入口请求超时为 5 秒，配额仍为 10,000 RPS，不包含登录、BFF/Gateway 或生产限流。故障回归单独使用 race；所有压测与回归串行运行。
 
-每组 SQL 原始证据在 `evidence/<mode>-<VU>vu.sql.json`，包含实际/预期行为行数、统计及收敛耗时。完整指标与门槛判定见上表链接。来源批次登记在 [manifest.json](evidence/manifest.json)。报告选用串行测量数据；早期与回归同时运行的热门视频 2/10 VU 数据未纳入，已单独重测。诊断复测保留失败，不提高门槛掩盖错误。
+与前轮相同：hot/spread × 2/10/30 VU，每用户 50 次迭代，每次 16 写 + 1 Feed 读。门槛为写 p95 < 300ms、p99 < 1000ms；HTTP/业务错误、耗尽重试及 SQL 差异为 0；全部迭代与请求完成；API 重启后 25 秒内 Feed 与 SQL/预期匹配。每组另有 setup 24 项参数/鉴权校验。
 
-## 已定位问题
+## 六组矩阵
 
-1. **分散视频首次创建互动时发生死锁并返回 500。** API 日志显示 `interaction/gorm.go` 中 `tx.Create(&action)` 返回 `1213 (40001)`；InnoDB 最近死锁快照显示两个事务在 `interaction_action.uk_user_video_type` 持有 gap 锁并等待插入，最终回滚其中一个事务。当前仓储先 `SELECT ... FOR UPDATE` 查询缺失行为再插入；不同视频之间的视频行锁无法串行化这组首次插入。[API 证据](evidence/deadlock-api.txt)、[InnoDB 证据](evidence/innodb-deadlock.txt)。
-2. **热门视频 30 VU 延迟不满足本次门槛。** p95 828.55ms、p99 1248.29ms；负载请求率约 141.45/s。共享视频行在事务中被锁定，与并发升高后延迟增长的现象一致；尚未用 profiler 分离数据库、网络、日志和 CPU 成本，不能据此给出最大 TPS。
+共 71,400 次负载请求，含 67,200 写、4,200 Feed；setup 144 项均通过。表中错误列依次为 HTTP / 业务断言 / 耗尽重试。重启读取栏为所有用户 Feed 完成对账所用时间。
 
-最终状态核验只证明全部请求结束后，明确最后目标与持久化结果相符；压测中的后续成功写入可能修复先前失败请求的状态，因此不能将最终对账通过解释成所有请求都成功。本轮不修改业务实现；死锁处理和热点容量优化需修复后重新执行相同门槛。
+| 分布 | VU | 负载请求 | 请求/秒 | 写 p95 / p99（ms） | 错误 | 重启读取 | 全部门槛 |
+| --- | ---: | ---: | ---: | ---: | --- | ---: | --- |
+| hot | 2 | 1,700 | 289.71 | 26.60 / 31.96 | 0 / 0 / 0 | 6ms | [通过](evidence/20261130/matrix/hot-2vu.summary.json) |
+| hot | 10 | 8,500 | 475.79 | 82.46 / 120.86 | 0 / 0 / 0 | 17ms | [通过](evidence/20261130/matrix/hot-10vu.summary.json) |
+| hot | 30 | 25,500 | 482.62 | 253.07 / 375.03 | 0 / 0 / 0 | 46ms | [通过](evidence/20261130/matrix/hot-30vu.summary.json) |
+| spread | 2 | 1,700 | 277.54 | 26.65 / 30.76 | 0 / 0 / 0 | 9ms | [通过](evidence/20261130/matrix/spread-2vu.summary.json) |
+| spread | 10 | 8,500 | 561.07 | 63.35 / 87.80 | 0 / 0 / 0 | 20ms | [通过](evidence/20261130/matrix/spread-10vu.summary.json) |
+| spread | 30 | 25,500 | 797.94 | 145.51 / 200.07 | 0 / 0 / 0 | 75ms | [通过](evidence/20261130/matrix/spread-30vu.summary.json) |
 
-## 其他检查
+六组均完成全部预定迭代、请求和 SQL 行数/状态/计数断言；原始 `.sql.json`、`.metrics.prom`、`.protocol.json` 与上表同目录，完整 [执行日志](evidence/20261130/matrix/matrix.log)。没有观察到 1213，耗尽为 0；六组 `Com_stmt_prepare/execute/close` 增量均为 0。采集的是专用 MySQL 全局协议计数，采集期间没有其他测试或 Worker。
 
-- 现有故障回归（race）通过，独立 Router 集成测试 22.56 秒：[完整输出](evidence/fault-regression.txt)。这组原有并发测试集中在同一视频，未覆盖本轮发现的跨视频首次插入死锁。
-- FluxFeed `go test ./...`、`go vet -buildvcs=false ./...`、`go build -buildvcs=false ./cmd/feed ./cmd/worker` 通过。k6 为显式启用的集成测试，默认 Go 测试不会运行压测，不能将默认测试通过解释成压测通过。
-- shell 语法、Go 格式、Compose 配置、提交空白检查通过。
-- 原始报告选择与批次来源见 [manifest.json](evidence/manifest.json)。热点 2/10 VU 使用单独串行重测结果，排除了前期与故障回归重叠的测量；分散 10/30 VU 使用带诊断信息的复测结果。所有选入组的请求计划和门槛相同。
+热点 30 VU 写 p95 从前轮 828.55ms 降至 253.07ms，p99 从 1248.29ms 降至 375.03ms。本轮请求率为 482.62/s，反映这台机器和本次固定并发负载，不能据此承诺最大容量。
 
-## 执行与后续
+## 中间候选与诊断
 
-```bash
-# 原有故障回归（race）
-bash acceptance/g02/run.sh
-# 完整矩阵：任一失败最终非零退出，仍采集全部六组
-bash acceptance/g02/load.sh
-# 定位跨视频首次写死锁
-G02_LOAD_MODES=spread G02_LOAD_LEVELS="10 30" bash acceptance/g02/load.sh
-```
+[取消态占位/重试后、仍使用视频写锁的短基线](evidence/20261130/diagnostics/0f1521e-instrumented/hot-30vu.summary.json) 为 30 VU ×10 次，p95 656.65ms，未通过。该数据对应 `0f1521e` 加尚未提交的监控/采集改动；事务平均约 300ms，缓存和热度各不足 0.4ms，连接池累计等待约 304 秒。该短基线与正式 50 次矩阵不作等量吞吐比较。
 
-下一步先修复跨视频首次创建时的锁竞争，保留多用户/多视频的并发回归，再按同一门槛复测；热点延迟单独评估。测试案例见 [CASES.md](CASES.md)，参数、产物、切换步骤及已知边界见 [README.md](README.md)。
+`b783b63` 的[完整六组日志](evidence/20261130/diagnostics/b783b63/matrix.log)保留了热点 30 VU p95 307.42ms 的失败，其他五组通过、请求零错误；随后改变候选版本并重新执行全部六组，没有用同一版本的通过复测替换失败。最终热点事务平均 94.73ms，连接池等待仍存在（累计 76.50 秒 / 24,000 写），本轮没有宣称消除全部锁或连接等待。
 
-本轮未验证固定到达率饱和点、长时间稳定性、多 API 实例、BFF/Gateway、生产限流和生产旧队列切换。结果不能直接作为生产容量承诺。
+## 持续负载
+
+同一候选执行 `G02_LOAD_MODES=hot G02_LOAD_LEVELS=30 G02_K6_ITERATIONS=500 bash acceptance/g02/load.sh`，整组测试耗时 533.63 秒（含夹具和重启对账），退出 0。完成 15,000 / 15,000 次迭代，255,000 / 255,000 次负载请求（240,000 写、15,000 Feed），另有 setup 24 项全部通过。
+
+| 请求/秒 | 写 p95 / p99（ms） | 单次最大（ms） | HTTP / 业务 / 1213 / 耗尽 | 最终行为行 | 重启 Feed |
+| ---: | ---: | ---: | --- | --- | --- |
+| 479.06 | 259.67 / 381.11 | 1074.83 | 0 / 0 / 0 / 0 | 60 / 60，与目标状态和计数一致 | 50ms 内全部用户一致 |
+
+[持续负载原始汇总](evidence/20261130/sustained/hot-30vu.summary.json)、[SQL/重启对账](evidence/20261130/sustained/hot-30vu.sql.json)、[完整输出](evidence/20261130/sustained/run.log)及同目录监控/协议快照均已保存。单次最大值保留在报告中；本次门槛按 p95/p99 判定。所有预定请求、零错误和最终状态门槛同时满足。
+
+本轮选入的六组矩阵及持续组共 **326,400 次负载请求**（307,200 写、19,200 Feed），setup 共 168 项；候选、批次、检查结果与文件 SHA-256 登记在 [manifest.json](evidence/20261130/manifest.json)。日志仅清理行尾空白，清单同时保存原始日志哈希；JSON 和监控数据未重写。这组数分钟负载不替代数小时稳态或生产容量验证。
+
+## 故障与静态检查
+
+- [race 故障回归](evidence/20261130/fault-regression.txt)通过：提交后丢响应、Redis/Kafka 分别及同时不可用、缺统计行回滚、API 强杀重启与缓存重建；另含 320 次跨视频冷写、1213 成功/耗尽/取消/deadline、1205/网络不重试、提交后副作用一次、共享锁/下架、通知并发去重和无关计数保留。
+- 参数转义在真实 utf8mb4 MySQL 上覆盖引号、反斜杠、问号、中文、四字节字符及 `NO_BACKSLASH_ESCAPES`；测试恢复原 SQL mode。
+- [全量 Go 测试](evidence/20261130/go-test.txt)、vet、API/Worker 构建通过；本机使用 `-buildvcs=false` 绕过无效父目录 Git 元数据。默认可选外部集成测试仍按环境变量跳过，不能代替上面的显式验收。
+
+[26 组案例](CASES.md)及[旧队列排空、SQL 对账、全部 API 替换、v2 缓存重建与回退步骤](README.md)已补齐。未执行生产切换、固定到达率饱和测试、多实例、网络黑洞或数小时稳态。展示计数保留约 20 秒的最终一致窗口；本轮不是生产容量承诺。

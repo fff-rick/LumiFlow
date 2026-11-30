@@ -1,0 +1,40 @@
+ Container lumiflow-g02-mysql-1 Running
+ Container lumiflow-g02-redis-1 Running
+ Container lumiflow-g02-kafka-1 Running
+ Container lumiflow-g02-mysql-1 Waiting
+ Container lumiflow-g02-redis-1 Waiting
+ Container lumiflow-g02-kafka-1 Waiting
+ Container lumiflow-g02-mysql-1 Healthy
+ Container lumiflow-g02-kafka-1 Healthy
+ Container lumiflow-g02-redis-1 Healthy
+=== RUN   TestG02K6LoadIntegration
+    interaction_load_test.go:199: k6 output (no credentials):
+        {
+          "mode": "hot",
+          "vus": 30,
+          "requests": {
+            "count": 255000,
+            "rate": 479.05761672561147
+          },
+          "writes": {
+            "p(95)": 259.66780405,
+            "p(99)": 381.10609045000007,
+            "max": 1074.834389,
+            "avg": 100.92004112302905,
+            "med": 81.01659849999999
+          },
+          "errors": {
+            "count": 0,
+            "rate": 0
+          },
+          "checks": {
+            "rate": 1,
+            "passes": 255024,
+            "fails": 0
+          }
+        }
+    interaction_load_test.go:362: PASS: hot 30 VUs x 500 iterations; SQL rows=60, counters and restart Feed agree; reports=/home/xin/work/LumiFlow-g02/acceptance/g02/reports/20261130T084951Z-44589/hot-30vu
+--- PASS: TestG02K6LoadIntegration (533.63s)
+PASS
+ok  	FluxFeed/internal/interfaces/http/router	533.643s
+G02 reports: /home/xin/work/LumiFlow-g02/acceptance/g02/reports/20261130T084951Z-44589

@@ -1,0 +1,34 @@
+{
+  "mode": "hot",
+  "vus": 2,
+  "iterations": 50,
+  "actionRows": 4,
+  "expectedActionRows": 4,
+  "stats": [
+    {
+      "VideoID": 233,
+      "LikeCount": 1,
+      "CommentCount": 0,
+      "FavoriteCount": 1,
+      "CreatedAt": "2026-11-30T08:38:05.19Z",
+      "UpdatedAt": "2026-11-30T08:38:12.87Z"
+    },
+    {
+      "VideoID": 234,
+      "LikeCount": 0,
+      "CommentCount": 0,
+      "FavoriteCount": 0,
+      "CreatedAt": "2026-11-30T08:38:05.204Z",
+      "UpdatedAt": "2026-11-30T08:38:05.204Z"
+    }
+  ],
+  "expectedCounts": {
+    "233": 1,
+    "234": 0
+  },
+  "mismatches": [],
+  "feedConvergenceMS": 8,
+  "exhaustedRetries": 0,
+  "k6Passed": true,
+  "passed": true
+}

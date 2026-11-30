@@ -1,0 +1,18 @@
+{
+  "after": {
+    "Com_stmt_close": 812907,
+    "Com_stmt_execute": 813542,
+    "Com_stmt_prepare": 812925
+  },
+  "before": {
+    "Com_stmt_close": 812907,
+    "Com_stmt_execute": 813542,
+    "Com_stmt_prepare": 812925
+  },
+  "delta": {
+    "Com_stmt_close": 0,
+    "Com_stmt_execute": 0,
+    "Com_stmt_prepare": 0
+  },
+  "interpolateParams": true
+}

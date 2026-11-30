@@ -1,0 +1,190 @@
+ Container lumiflow-g02-mysql-1 Running
+ Container lumiflow-g02-redis-1 Running
+ Container lumiflow-g02-kafka-1 Running
+ Container lumiflow-g02-kafka-1 Waiting
+ Container lumiflow-g02-mysql-1 Waiting
+ Container lumiflow-g02-redis-1 Waiting
+ Container lumiflow-g02-kafka-1 Healthy
+ Container lumiflow-g02-mysql-1 Healthy
+ Container lumiflow-g02-redis-1 Healthy
+=== RUN   TestG02K6LoadIntegration
+    interaction_load_test.go:199: k6 output (no credentials):
+        {
+          "mode": "hot",
+          "vus": 2,
+          "requests": {
+            "count": 1700,
+            "rate": 289.7099929111953
+          },
+          "writes": {
+            "avg": 12.554177067500005,
+            "med": 9.479858499999999,
+            "p(95)": 26.604789099999998,
+            "p(99)": 31.957320279999998,
+            "max": 41.803625
+          },
+          "errors": {
+            "count": 0,
+            "rate": 0
+          },
+          "checks": {
+            "rate": 1,
+            "passes": 1724,
+            "fails": 0
+          }
+        }
+    interaction_load_test.go:362: PASS: hot 2 VUs x 50 iterations; SQL rows=4, counters and restart Feed agree; reports=/home/xin/work/LumiFlow-g02/acceptance/g02/reports/20261130T084655Z-41707/hot-2vu
+--- PASS: TestG02K6LoadIntegration (7.00s)
+PASS
+ok  	FluxFeed/internal/interfaces/http/router	7.007s
+=== RUN   TestG02K6LoadIntegration
+    interaction_load_test.go:199: k6 output (no credentials):
+        {
+          "mode": "hot",
+          "vus": 10,
+          "requests": {
+            "count": 8500,
+            "rate": 475.7904348713923
+          },
+          "writes": {
+            "p(95)": 82.462122,
+            "p(99)": 120.86223108000016,
+            "max": 296.770129,
+            "avg": 34.816907383124985,
+            "med": 28.761602
+          },
+          "errors": {
+            "count": 0,
+            "rate": 0
+          },
+          "checks": {
+            "rate": 1,
+            "passes": 8524,
+            "fails": 0
+          }
+        }
+    interaction_load_test.go:362: PASS: hot 10 VUs x 50 iterations; SQL rows=20, counters and restart Feed agree; reports=/home/xin/work/LumiFlow-g02/acceptance/g02/reports/20261130T084655Z-41707/hot-10vu
+--- PASS: TestG02K6LoadIntegration (19.08s)
+PASS
+ok  	FluxFeed/internal/interfaces/http/router	19.093s
+=== RUN   TestG02K6LoadIntegration
+    interaction_load_test.go:199: k6 output (no credentials):
+        {
+          "mode": "hot",
+          "vus": 30,
+          "requests": {
+            "count": 25500,
+            "rate": 482.62171706900807
+          },
+          "writes": {
+            "avg": 98.59090182079142,
+            "med": 78.75971799999999,
+            "p(95)": 253.0670553,
+            "p(99)": 375.0272162499999,
+            "max": 928.672579
+          },
+          "errors": {
+            "rate": 0,
+            "count": 0
+          },
+          "checks": {
+            "rate": 1,
+            "passes": 25524,
+            "fails": 0
+          }
+        }
+    interaction_load_test.go:362: PASS: hot 30 VUs x 50 iterations; SQL rows=60, counters and restart Feed agree; reports=/home/xin/work/LumiFlow-g02/acceptance/g02/reports/20261130T084655Z-41707/hot-30vu
+--- PASS: TestG02K6LoadIntegration (54.28s)
+PASS
+ok  	FluxFeed/internal/interfaces/http/router	54.293s
+=== RUN   TestG02K6LoadIntegration
+    interaction_load_test.go:199: k6 output (no credentials):
+        {
+          "mode": "spread",
+          "vus": 2,
+          "requests": {
+            "count": 1700,
+            "rate": 277.5369483106726
+          },
+          "writes": {
+            "med": 9.891731499999999,
+            "p(95)": 26.64988,
+            "p(99)": 30.756603799999983,
+            "max": 61.951928,
+            "avg": 12.889130366250013
+          },
+          "errors": {
+            "count": 0,
+            "rate": 0
+          },
+          "checks": {
+            "rate": 1,
+            "passes": 1724,
+            "fails": 0
+          }
+        }
+    interaction_load_test.go:362: PASS: spread 2 VUs x 50 iterations; SQL rows=4, counters and restart Feed agree; reports=/home/xin/work/LumiFlow-g02/acceptance/g02/reports/20261130T084655Z-41707/spread-2vu
+--- PASS: TestG02K6LoadIntegration (7.28s)
+PASS
+ok  	FluxFeed/internal/interfaces/http/router	7.292s
+=== RUN   TestG02K6LoadIntegration
+    interaction_load_test.go:199: k6 output (no credentials):
+        {
+          "mode": "spread",
+          "vus": 10,
+          "requests": {
+            "count": 8500,
+            "rate": 561.0692252977964
+          },
+          "writes": {
+            "avg": 29.258464061999966,
+            "med": 25.447121000000003,
+            "p(95)": 63.35220039999998,
+            "p(99)": 87.8013143300001,
+            "max": 172.565042
+          },
+          "errors": {
+            "count": 0,
+            "rate": 0
+          },
+          "checks": {
+            "rate": 1,
+            "passes": 8524,
+            "fails": 0
+          }
+        }
+    interaction_load_test.go:362: PASS: spread 10 VUs x 50 iterations; SQL rows=20, counters and restart Feed agree; reports=/home/xin/work/LumiFlow-g02/acceptance/g02/reports/20261130T084655Z-41707/spread-10vu
+--- PASS: TestG02K6LoadIntegration (16.36s)
+PASS
+ok  	FluxFeed/internal/interfaces/http/router	16.372s
+=== RUN   TestG02K6LoadIntegration
+    interaction_load_test.go:199: k6 output (no credentials):
+        {
+          "mode": "spread",
+          "vus": 30,
+          "requests": {
+            "rate": 797.9368084017366,
+            "count": 25500
+          },
+          "writes": {
+            "p(99)": 200.07067145999952,
+            "max": 404.922701,
+            "avg": 59.658724477583505,
+            "med": 48.536876500000005,
+            "p(95)": 145.50705029999995
+          },
+          "errors": {
+            "count": 0,
+            "rate": 0
+          },
+          "checks": {
+            "rate": 1,
+            "passes": 25524,
+            "fails": 0
+          }
+        }
+    interaction_load_test.go:362: PASS: spread 30 VUs x 50 iterations; SQL rows=60, counters and restart Feed agree; reports=/home/xin/work/LumiFlow-g02/acceptance/g02/reports/20261130T084655Z-41707/spread-30vu
+--- PASS: TestG02K6LoadIntegration (33.65s)
+PASS
+ok  	FluxFeed/internal/interfaces/http/router	33.663s
+G02 reports: /home/xin/work/LumiFlow-g02/acceptance/g02/reports/20261130T084655Z-41707

@@ -1,12 +1,20 @@
 # G02：点赞、收藏持久化验收及切换
 
-实现分支 `fix/g02-interaction-durability` 从 `origin/main@3903bfa` 创建，独立工作区 `/home/xin/work/LumiFlow-g02`。不包含原工作区的 Query/Worker 改动。实现提交 [ae08318](https://github.com/fff-rick/LumiFlow/commit/ae083182c1f02c0dd807a679427dba01ab806226)，独立 [PR #18](https://github.com/fff-rick/LumiFlow/pull/18)（新增压测门槛未通过，待修复复测）。
+实现分支 `fix/g02-interaction-durability` 从 `origin/main@3903bfa` 创建，独立工作区 `/home/xin/work/LumiFlow-g02`。不包含原工作区的 Query/Worker 改动。初始写入修复 [ae08318](https://github.com/fff-rick/LumiFlow/commit/ae083182c1f02c0dd807a679427dba01ab806226)，并发及性能修复 `0f1521e`、`b783b63`、`7d2bd30`，独立 [PR #18](https://github.com/fff-rick/LumiFlow/pull/18)（本地验收通过，未合并或发布）。
 
-**最新结论：本轮完整测试未通过。** 已补 [19 组测试案例](CASES.md) 和 [k6 实测报告](LOAD-REPORT.md)；跨视频并发触发 MySQL 死锁，热门视频 30 VU 延迟超标。最终 SQL/重启对账通过不能替代请求零错误门槛。
+**最新结论：六组 k6 矩阵及约 8 分 54 秒持续负载全部通过，本地验收通过。** [26 组测试案例](CASES.md)和[本轮报告](LOAD-REPORT.md)覆盖冷写死锁、事务重试、热点路径及 SQL/重启对账；共 326,400 次负载请求零错误，前轮失败证据另行保留。
 
 ## 写入保证
 
-公开 PUT/DELETE 点赞、收藏接口调用已有 MySQL `SetAction` 事务：锁定公开视频和行为记录，同时提交 `interaction_action`、`video_stat` 及用户兴趣失效。事务失败返回错误；事务提交后才允许返回成功。重复目标状态不再次加减计数。
+公开 PUT/DELETE 点赞、收藏接口调用已有 MySQL `SetAction` 事务：以共享锁保护公开视频、锁定行为记录，同时提交 `interaction_action`、`video_stat` 及用户兴趣失效。事务失败返回错误；事务提交后才允许返回成功。重复目标状态不再次加减计数。
+
+首次行为通过唯一键冲突时的主键自赋值写入取消态占位，再锁定读取真实行为；不会用占位状态或键覆盖旧数据。仅 MySQL 1213 整事务重试，最多 3 次、间隔随机 5～20ms，等待受请求取消/deadline 约束；不重试 1205 或提交结果不明确的网络错误。每次尝试重新初始化返回状态与增量。
+
+点赞/收藏事务的锁顺序为：视频共享锁 → 行为写锁 → 用户兴趣失效 → 目标统计字段原子更新 → 读取计数 → 提交。兴趣失效仍在同事务，移到统计更新之前以缩短热门统计行持锁时间；评论原有视频写锁及计数实现保留。核对了视频状态更新、评论、关注和治理路径：视频下架/删除写锁与互动共享锁互斥，评论删除在视频写锁后获取统计锁；关注事务不访问视频统计。无状态变化只读统计，不独占统计行。原子 UPDATE + SELECT 仍是两个 SQL 往返，优化来自锁范围和持锁时间，不能宣称减少了这一步的往返。
+
+FluxFeed 的 MySQL 连接固定 utf8mb4，并启用驱动的 `interpolateParams=true`。GORM/应用继续传递占位符和参数，由驱动处理转义，减少逐条 SQL 的 prepare/execute/close 协议往返；事务、隔离级别、50/10 连接池及数据库持久化设置不变。该选项作用于 FluxFeed 的 API/Worker 共用连接构造器；live-platform 未改动。验收 DSN 同样启用，另保存 `.protocol.json` 中的 `Com_stmt_*` 增量。引号、反斜杠、问号和 Unicode 在默认与 `NO_BACKSLASH_ESCAPES` 模式均有真实数据库回归。详情见[驱动官方说明](https://github.com/go-sql-driver/mysql#interpolateparams)；应用不执行运行时字符集切换或用户提供的 SQL。
+
+重复通知先查询已有消息以减少正常重复时的 INSERT/回滚/错误日志，首次并发创建仍由数据库唯一索引兜底。通知内容及已读状态不会被重试覆盖。
 
 提交后（包括重复请求）删除 Feed 计数缓存，避免并发完成顺序不同导致旧快照覆盖新快照。清理使用脱离请求取消的 300ms 上下文；缓存错误不重新执行业务写入。Redis 失败由缓存写入指标 `stat_invalidate` 记录；热榜、站内通知仍为原有尽力处理，不影响权威行为状态。
 
@@ -86,9 +94,9 @@ docker compose -f acceptance/g02/compose.yaml down --volumes
 
 5. **部署全部 API 实例并重建缓存**。保持写入暂停，替换全部旧 API，确认没有实例仍启用异步选项；重启清空进程 L1。首次部署使用新 `video:stat:v2:*` 命名空间，保留旧 v1 和行为/分片键作核对；若反复部署验收或已有 v2，按实际 Redis DB 用 SCAN + UNLINK 只清理 `video:stat:v2:*`，不要 FLUSHDB。随后请求 `/api/feed-items?scene=timeline&limit=10` 触发数据库回源和缓存重建，抽查 Feed、视频详情与 SQL。小流量恢复点赞/取消和收藏/取消，再逐步开放。
 
-6. **恢复写入并观察**。先小流量执行点赞→重复→取消、收藏→取消，核对 SQL 和 Feed，再放量。监测数据库锁等待、事务错误率/延迟、缓存失效错误。保持旧 Kafka consumer group 的已提交位点，禁止重置到 earliest；保留 Worker 兼容处理其他事件，禁止另行重放旧动作到新时间线。
+6. **恢复写入并观察**。先小流量执行点赞→重复→取消、收藏→取消，核对 SQL 和 Feed，再放量。监测数据库锁等待、事务错误率/延迟、缓存失效错误，以及 `gcfeed_interaction_deadlocks_total` 的原始重试与耗尽数；耗尽或业务错误非零时停止放量。保持旧 Kafka consumer group 的已提交位点，禁止重置到 earliest；保留 Worker 兼容处理其他事件，禁止另行重放旧动作到新时间线。
 
-如果队列、死信或历史状态尚未核实，保持写入暂停。回退时保留同步事务版本，降低写配额或暂停入口；不能直接退回先 Redis 后 MQ 的成功语义。容量需按实际部署另外测量。
+如果队列、死信或历史状态尚未核实，保持写入暂停。回退热点优化时保留同步事务、取消态占位和有界死锁重试，降低写配额或暂停入口；不能直接退回先 Redis 后 MQ 的成功语义。容量需按实际部署另外测量。
 
 ## 前轮写入故障验收结果（2026-11-29）
 
@@ -119,8 +127,17 @@ G02_LOAD_LEVELS=2 G02_K6_ITERATIONS=2 bash acceptance/g02/load.sh
 G02_LOAD_MODES=hot G02_LOAD_LEVELS="2 10 30" G02_K6_ITERATIONS=200 bash acceptance/g02/load.sh
 ```
 
-门槛默认写请求 p95 < 300ms、p99 < 1000ms；HTTP 错误、业务断言失败、SQL 差异必须为 0，所有预定迭代与请求必须完成。可以通过 `G02_K6_P95_MS`、`G02_K6_P99_MS` 设置事先约定的延迟门槛。某组门槛失败时脚本继续采集剩余组，最终非零退出，不会因一组失败而漏掉其他分布。
+门槛默认写请求 p95 < 300ms、p99 < 1000ms；HTTP 错误、业务断言失败、SQL 差异和耗尽重试必须为 0，所有预定迭代与请求必须完成。可以通过 `G02_K6_P95_MS`、`G02_K6_P99_MS` 设置事先约定的延迟门槛。某组门槛失败时脚本继续采集剩余组，最终非零退出，不会因一组失败而漏掉其他分布。
 
-每次运行在被 Git 忽略的 `reports/<runID>/` 输出每组 `.log`、`.summary.json`、`.sql.json`：包含延迟/请求率/检查结果、预期与实际行为行数、数据库统计、重启后 Feed 对账和收敛时间。临时 JWT 只写到权限为 0600 的临时夹具文件，完成后由测试清理；报告不包含凭据。脚本创建并清理自己的账号、视频和互动记录，保留依赖容器供检查，清理方式见前文。
+每次运行在被 Git 忽略的 `reports/<runID>/` 输出每组 `.log`、`.summary.json`、`.sql.json`、`.metrics.prom`、`.protocol.json`：包含延迟/请求率/检查结果、事务及提交后阶段耗时、连接池等待/1213 重试、预期与实际行为行数、数据库统计、重启后 Feed 对账和收敛时间。临时 JWT 只写到权限为 0600 的临时夹具文件，完成后由测试清理；报告不包含凭据。脚本创建并清理自己的账号、视频和互动记录，保留依赖容器供检查，清理方式见前文。
 
 测量直接经过真实 FluxFeed Router → 鉴权/Service → MySQL/Redis，并匹配生产连接池 50 open / 10 idle。API 为无 race 的测试子进程，入口配额设为 10,000 RPS 以测试模块；JWT 在夹具准备时签发，未包含登录、BFF、Gateway、浏览器、生产入口限流和整机部署开销。Kafka 启动但同步写入不依赖消费者。结果只描述这台本地机器的固定迭代负载；[per-vu-iterations](https://grafana.com/docs/k6/latest/using-k6/scenarios/executors/per-vu-iterations/) 使用固定用户数和迭代数，不是固定到达率，不能作为系统最大容量或持续 TPS 承诺。
+
+
+## 诊断指标
+
+- `gcfeed_interaction_write_duration_seconds{action,stage,result}`：`transaction` 包含重试等待；`transaction_attempt` 包含单次事务的连接池等待与提交；`cache_invalidate` 记录实际缓存清理结果。`hot_score_best_effort` 和 `notification_best_effort` 只测尽力处理函数的耗时，不能用 `success` 标签证明送达。
+- `gcfeed_interaction_deadlocks_total{action,outcome}`：每个 1213 记录为 `retry`、`exhausted` 或 `canceled`。重试成功不能抹去原始死锁证据；压测报告保留计数，`exhausted` 非零即失败。
+- 已有 `gcfeed_mysql_connection_wait_total`、`gcfeed_mysql_connection_wait_duration_seconds_total` 及连接池 gauges 在验收子进程中同样注册，API 重启前保存快照。所有新增标签只使用动作类型、固定阶段和结果，无用户或视频 ID。
+
+持续负载可使用 `G02_LOAD_MODES=hot G02_LOAD_LEVELS=30 G02_K6_ITERATIONS=500 bash acceptance/g02/load.sh`。单组 k6 最长 15 分钟、外部进程上下文 16 分钟、Go 测试超时 20 分钟；未完成预定迭代照样失败。迭代数不等于时长，实际持续时间以原始报告为准。
