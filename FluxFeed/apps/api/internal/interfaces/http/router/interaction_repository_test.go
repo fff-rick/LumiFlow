@@ -105,6 +105,34 @@ func TestG02ActionRepositoryIntegration(t *testing.T) {
 			}
 		}
 	})
+	t.Run("bound parameters survive SQL quoting", func(t *testing.T) {
+		// Pin the connection so SQL mode changes are limited to this test and restored.
+		if err := db.Connection(func(conn *gorm.DB) error {
+			var original string
+			if err := conn.Raw("SELECT @@SESSION.sql_mode").Scan(&original).Error; err != nil {
+				return err
+			}
+			defer conn.Exec("SET SESSION sql_mode = ?", original)
+			boundRepo := infrainteraction.New(conn.Session(&gorm.Session{NewDB: true, Initialized: true}))
+			for _, mode := range []string{original, original + ",NO_BACKSLASH_ESCAPES"} {
+				if err := conn.Exec("SET SESSION sql_mode = ?", mode).Error; err != nil {
+					return err
+				}
+				const key = "quote'\\?; DROP TABLE interaction_action; -- 中文🚀"
+				action, count, delta, err := boundRepo.SetAction(context.Background(), users[0], videos[0], "LIKE", false, key)
+				if err != nil || action == nil || action.IdempotencyKey != key || count != 0 || delta != -1 {
+					return fmt.Errorf("quoted key changed: action=%+v count=%d delta=%d err=%v", action, count, delta, err)
+				}
+				if _, _, _, err := boundRepo.SetAction(context.Background(), users[0], videos[0], "LIKE", true, "restore"); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	})
+
 	t.Run("noop avoids stat write lock and permits shared video guard", func(t *testing.T) {
 		tx := db.Begin()
 		if tx.Error != nil {

@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	drivermysql "github.com/go-sql-driver/mysql"
 	"github.com/redis/go-redis/v9"
+	"gorm.io/gorm"
 	"io"
 	"net/http"
 	"os"
@@ -61,6 +63,10 @@ func TestG02K6LoadIntegration(t *testing.T) {
 		t.Skip("run acceptance/g02/load.sh to enable k6")
 	}
 	db := openG02DB(t)
+	driverConfig, err := drivermysql.ParseDSN(os.Getenv("G02_MYSQL_TEST_DSN"))
+	if err != nil || !driverConfig.InterpolateParams {
+		t.Fatal("k6 requires production interpolateParams=true; use acceptance/g02/load.sh")
+	}
 	cfg := loadConfig{
 		RunID: os.Getenv("G02_K6_RUN_ID"), Mode: os.Getenv("G02_K6_MODE"),
 		VUs: loadInteger(t, "G02_K6_VUS", 2, 80), Iterations: loadInteger(t, "G02_K6_ITERATIONS", 50, 10000),
@@ -176,7 +182,20 @@ func TestG02K6LoadIntegration(t *testing.T) {
 	var output bytes.Buffer
 	cmd.Stdout = &output
 	cmd.Stderr = &output
+	protocolBefore := readG02SQLProtocol(t, db)
 	loadErr := cmd.Run()
+	protocolAfter := readG02SQLProtocol(t, db)
+	protocolDelta := map[string]uint64{}
+	for name, after := range protocolAfter {
+		protocolDelta[name] = after - protocolBefore[name]
+	}
+	protocolJSON, err := json.MarshalIndent(map[string]any{"interpolateParams": driverConfig.InterpolateParams, "before": protocolBefore, "after": protocolAfter, "delta": protocolDelta}, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(prefix+".protocol.json", append(protocolJSON, '\n'), 0644); err != nil {
+		t.Fatal(err)
+	}
 	t.Logf("k6 output (no credentials):\n%s", output.String())
 	// Capture the original process before restart resets Prometheus counters.
 	metricsResponse, metricsErr := http.Get(baseURL + "/metrics")
@@ -341,4 +360,32 @@ func TestG02K6LoadIntegration(t *testing.T) {
 		t.Fatalf("k6=%v; SQL/Feed mismatches=%v; reports=%s", loadErr, mismatches, prefix)
 	}
 	t.Logf("PASS: %s %d VUs x %d iterations; SQL rows=%d, counters and restart Feed agree; reports=%s", cfg.Mode, cfg.VUs, cfg.Iterations, len(actions), prefix)
+}
+
+// The dedicated MySQL is idle except for this test; these counters expose protocol prepare work.
+func readG02SQLProtocol(t *testing.T, db *gorm.DB) map[string]uint64 {
+	t.Helper()
+	rows, err := db.Raw("SHOW GLOBAL STATUS WHERE Variable_name IN ('Com_stmt_prepare', 'Com_stmt_execute', 'Com_stmt_close')").Rows()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	counts := map[string]uint64{}
+	for rows.Next() {
+		var name, value string
+		if err := rows.Scan(&name, &value); err != nil {
+			t.Fatal(err)
+		}
+		counts[name], err = strconv.ParseUint(value, 10, 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if len(counts) != 3 {
+		t.Fatalf("missing SQL protocol counters: %v", counts)
+	}
+	return counts
 }
