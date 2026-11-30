@@ -20,6 +20,7 @@ import (
 	infracache "FluxFeed/internal/infra/cache"
 	infraconfig "FluxFeed/internal/infra/config"
 	infrajwt "FluxFeed/internal/infra/jwt"
+	inframetrics "FluxFeed/internal/infra/metrics"
 	infraaccount "FluxFeed/internal/infra/persistence/account"
 	infrainteraction "FluxFeed/internal/infra/persistence/interaction"
 	infravideo "FluxFeed/internal/infra/persistence/video"
@@ -44,6 +45,9 @@ func TestG02ServerProcess(t *testing.T) {
 	// Match the production database pool for k6 measurements.
 	sqlDB.SetMaxOpenConns(50)
 	sqlDB.SetMaxIdleConns(10)
+	if err := inframetrics.RegisterDatabase(sqlDB); err != nil {
+		t.Fatal(err)
+	}
 	cfg := &infraconfig.Config{
 		JWT:        infraconfig.JWTConfig{Secret: "g02-acceptance-secret", AccessTTL: "15m"},
 		Redis:      infraconfig.RedisConfig{Addr: os.Getenv("G02_SERVER_REDIS")},

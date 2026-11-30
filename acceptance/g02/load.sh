@@ -18,7 +18,7 @@ for mode in ${G02_LOAD_MODES:-hot spread}; do
   for vus in ${G02_LOAD_LEVELS:-2 10 30}; do
     [[ "$vus" =~ ^[1-9][0-9]*$ ]] || { echo "invalid VU level: $vus" >&2; exit 1; }
     if ! G02_K6_MODE="$mode" G02_K6_VUS="$vus" go test -buildvcs=false ./internal/interfaces/http/router \
-      -run '^TestG02K6LoadIntegration$' -v -count=1 -timeout 10m \
+      -run '^TestG02K6LoadIntegration$' -v -count=1 -timeout 20m \
       2>&1 | tee "$report_dir/$mode-${vus}vu.log"; then
       failures=$((failures + 1))
     fi

@@ -4,6 +4,7 @@ import (
 	domainaccount "FluxFeed/internal/domain/account"
 	domaininteraction "FluxFeed/internal/domain/interaction"
 	domainvideo "FluxFeed/internal/domain/video"
+	inframetrics "FluxFeed/internal/infra/metrics"
 	infraoutbox "FluxFeed/internal/infra/persistence/outbox"
 	infrarecommendation "FluxFeed/internal/infra/persistence/recommendation"
 	infravideo "FluxFeed/internal/infra/persistence/video"
@@ -121,8 +122,11 @@ func (r *Repository) SetAction(ctx context.Context, userID int64, videoID int64,
 	for attempt := 0; attempt < 3; attempt++ {
 		// 重试必须丢弃前一次已回滚事务产生的状态、计数和增量。
 		action, count, statDelta = ActionModel{}, 0, 0
+		started := time.Now()
 		err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			if err := lockPublishedVideo(tx, videoID); err != nil {
+			// 共享锁允许不同用户并行，仍阻止下架/删除在本事务提交前改变可互动状态。
+			var video infravideo.VideoModel
+			if err := tx.Select("id").Clauses(clause.Locking{Strength: "SHARE"}).Where("id = ? AND status = ?", videoID, domainvideo.StatusPublished).Take(&video).Error; err != nil {
 				return err
 			}
 			// 缺失行先插入取消态，避免 SELECT FOR UPDATE 的 gap 锁再升级为插入锁。
@@ -159,17 +163,36 @@ func (r *Repository) SetAction(ctx context.Context, userID int64, videoID int64,
 				count, err = currentActionCount(tx, videoID, actionType)
 				return err
 			}
+			// 先失效用户兴趣，缩短热点统计行持写锁的时间；评论路径在视频写锁后才锁统计行。
+			if err := infrarecommendation.InvalidateUserInterest(tx, userID); err != nil {
+				return err
+			}
 			count, err = updateActionStat(tx, videoID, actionType, delta)
 			if err != nil {
 				return err
 			}
 			statDelta = delta
-			return infrarecommendation.InvalidateUserInterest(tx, userID)
+			return nil
 		})
+		inframetrics.ObserveInteractionWrite(actionType, "transaction_attempt", started, err)
 		var mysqlErr *mysql.MySQLError
-		if !errors.As(err, &mysqlErr) || mysqlErr.Number != 1213 || attempt == 2 {
+		if !errors.As(err, &mysqlErr) || mysqlErr.Number != 1213 {
 			break
 		}
+		outcome := "retry"
+		if ctx.Err() != nil {
+			outcome = "canceled"
+		} else if attempt == 2 {
+			outcome = "exhausted"
+		}
+		inframetrics.InteractionDeadlocksTotal.WithLabelValues(actionType, outcome).Inc()
+		if outcome == "canceled" {
+			err = ctx.Err()
+		}
+		if outcome != "retry" {
+			break
+		}
+
 		// 只重试明确已被 MySQL 整体回滚的死锁；不重试提交结果不明确的网络错误。
 		timer := time.NewTimer(time.Duration(5+rand.IntN(16)) * time.Millisecond)
 		select {
@@ -411,18 +434,29 @@ func lockPublishedVideo(tx *gorm.DB, videoID int64) error {
 
 // updateActionStat 根据行为类型选择要更新的统计字段。
 func updateActionStat(tx *gorm.DB, videoID int64, actionType string, delta int) (int, error) {
+	field := "favorite_count"
 	if actionType == domaininteraction.ActionTypeLike {
-		return updateVideoStatCounter(tx, videoID, "like_count", delta)
+		field = "like_count"
 	}
-	return updateVideoStatCounter(tx, videoID, "favorite_count", delta)
+	// 只更新目标计数；数据库持有统计行写锁直到提交，不会覆盖评论或另一种行为的计数。
+	if err := tx.Model(&infravideo.VideoStatModel{}).Where("video_id = ?", videoID).
+		Update(field, gorm.Expr("GREATEST("+field+" + ?, 0)", delta)).Error; err != nil {
+		return 0, err
+	}
+	// 即使 UPDATE 影响行数为零也读取并验证统计行，缺行会回滚整个互动事务。
+	return currentActionCount(tx, videoID, actionType)
 }
 
-// currentActionCount 根据行为类型读取当前统计值。
+// currentActionCount 的只读快照不额外持有统计行写锁；状态变化路径已通过 UPDATE 锁定该行。
 func currentActionCount(tx *gorm.DB, videoID int64, actionType string) (int, error) {
-	if actionType == domaininteraction.ActionTypeLike {
-		return currentVideoStatCounter(tx, videoID, "like_count")
+	var stat infravideo.VideoStatModel
+	if err := tx.Where("video_id = ?", videoID).Take(&stat).Error; err != nil {
+		return 0, mapVideoError(err)
 	}
-	return currentVideoStatCounter(tx, videoID, "favorite_count")
+	if actionType == domaininteraction.ActionTypeLike {
+		return stat.LikeCount, nil
+	}
+	return stat.FavoriteCount, nil
 }
 
 // updateVideoStatCounter 锁定 video_stat 后更新计数，避免并发写丢失。

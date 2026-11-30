@@ -3,6 +3,7 @@ package applicationinteraction
 import (
 	domaininteraction "FluxFeed/internal/domain/interaction"
 	domainmessage "FluxFeed/internal/domain/message"
+	inframetrics "FluxFeed/internal/infra/metrics"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -384,7 +385,9 @@ func (s *Service) setActionAsync(ctx context.Context, userID int64, videoID int6
 }
 
 func (s *Service) setActionSync(ctx context.Context, userID int64, videoID int64, actionType string, active bool, idempotencyKey string) (*ActionResult, error) {
+	started := time.Now()
 	action, count, delta, err := s.repo.SetAction(ctx, userID, videoID, actionType, active, idempotencyKey)
+	inframetrics.ObserveInteractionWrite(actionType, "transaction", started, err)
 	if err != nil {
 		if errors.Is(err, domaininteraction.ErrVideoNotFound) {
 			return nil, domaininteraction.ErrVideoNotFound
@@ -405,12 +408,18 @@ func (s *Service) setActionSync(ctx context.Context, userID int64, videoID int64
 	if s.statCache != nil {
 		// 提交后只失效缓存，避免并发请求用较早的计数覆盖较新的结果；丢响应也执行清理。
 		cacheCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 300*time.Millisecond)
-		_ = s.statCache.InvalidateVideoStat(cacheCtx, action.VideoID)
+		started = time.Now()
+		cacheErr := s.statCache.InvalidateVideoStat(cacheCtx, action.VideoID)
+		inframetrics.ObserveInteractionWrite(actionType, "cache_invalidate", started, cacheErr)
 		cancel()
 	}
+	started = time.Now()
 	s.recordActionHotScore(ctx, action.VideoID, action.ActionType, delta)
+	inframetrics.ObserveInteractionWrite(actionType, "hot_score_best_effort", started, nil)
 	if action.ActionType == domaininteraction.ActionTypeLike && action.Active() && delta > 0 {
+		started = time.Now()
 		s.notifyLike(ctx, action)
+		inframetrics.ObserveInteractionWrite(actionType, "notification_best_effort", started, nil)
 	}
 	return result, nil
 }

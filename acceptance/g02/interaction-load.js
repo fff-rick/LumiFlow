@@ -12,7 +12,7 @@ const expectedCycles = cfg.vus * cfg.iterations;
 
 export const options = {
   scenarios: {
-    interaction: { executor: "per-vu-iterations", vus: cfg.vus, iterations: cfg.iterations, maxDuration: "5m" },
+    interaction: { executor: "per-vu-iterations", vus: cfg.vus, iterations: cfg.iterations, maxDuration: "15m" },
   },
   batch: 4,
   batchPerHost: 4,

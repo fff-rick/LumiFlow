@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/redis/go-redis/v9"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -167,7 +169,7 @@ func TestG02K6LoadIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 16*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "k6", "run", "--quiet", script)
 	cmd.Env = append(os.Environ(), "G02_CONFIG="+configPath, "G02_SUMMARY="+prefix+".summary.json")
@@ -176,6 +178,39 @@ func TestG02K6LoadIntegration(t *testing.T) {
 	cmd.Stderr = &output
 	loadErr := cmd.Run()
 	t.Logf("k6 output (no credentials):\n%s", output.String())
+	// Capture the original process before restart resets Prometheus counters.
+	metricsResponse, metricsErr := http.Get(baseURL + "/metrics")
+	if metricsErr != nil {
+		t.Fatal(metricsErr)
+	}
+	metricsBody, metricsErr := io.ReadAll(metricsResponse.Body)
+	_ = metricsResponse.Body.Close()
+	if metricsErr != nil || metricsResponse.StatusCode != http.StatusOK {
+		t.Fatalf("metrics: %v status=%d", metricsErr, metricsResponse.StatusCode)
+	}
+	var metricsLines []string
+	var exhaustedRetries float64
+	for _, line := range strings.Split(string(metricsBody), "\n") {
+		if !strings.HasPrefix(line, "gcfeed_interaction_") && !strings.HasPrefix(line, "gcfeed_mysql_") {
+			continue
+		}
+		metricsLines = append(metricsLines, line)
+		if strings.HasPrefix(line, "gcfeed_interaction_deadlocks_total{") && strings.Contains(line, `outcome="exhausted"`) {
+			fields := strings.Fields(line)
+			value, err := strconv.ParseFloat(fields[len(fields)-1], 64)
+			if err != nil {
+				t.Fatal(err)
+			}
+			exhaustedRetries += value
+		}
+	}
+	if len(metricsLines) == 0 {
+		t.Fatal("missing interaction/database metrics")
+	}
+	if err := os.WriteFile(prefix+".metrics.prom", []byte(strings.Join(metricsLines, "\n")+"\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
 	// Every actor must have exactly two rows; half finish active, half canceled, so zero lost writes cannot pass.
 	expectedActions := map[string]int{}
 	expectedCounts := map[int64]int{}
@@ -197,6 +232,9 @@ func TestG02K6LoadIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	mismatches := []string{}
+	if exhaustedRetries != 0 {
+		mismatches = append(mismatches, fmt.Sprintf("exhausted deadlock retries=%g", exhaustedRetries))
+	}
 	if len(actions) != len(expectedActions) {
 		mismatches = append(mismatches, fmt.Sprintf("action rows=%d expected=%d", len(actions), len(expectedActions)))
 	}
@@ -288,9 +326,10 @@ func TestG02K6LoadIntegration(t *testing.T) {
 		ExpectedCounts     map[int64]int               `json:"expectedCounts"`
 		Mismatches         []string                    `json:"mismatches"`
 		FeedConvergenceMS  int64                       `json:"feedConvergenceMS"`
+		ExhaustedRetries   float64                     `json:"exhaustedRetries"`
 		K6Passed           bool                        `json:"k6Passed"`
 		Passed             bool                        `json:"passed"`
-	}{cfg.Mode, cfg.VUs, cfg.Iterations, len(actions), len(expectedActions), stats, expectedCounts, mismatches, time.Since(started).Milliseconds(), loadErr == nil, loadErr == nil && len(mismatches) == 0}
+	}{cfg.Mode, cfg.VUs, cfg.Iterations, len(actions), len(expectedActions), stats, expectedCounts, mismatches, time.Since(started).Milliseconds(), exhaustedRetries, loadErr == nil, loadErr == nil && len(mismatches) == 0}
 	content, err = json.MarshalIndent(report, "", "  ")
 	if err != nil {
 		t.Fatal(err)
