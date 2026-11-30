@@ -7,5 +7,5 @@ export G02_MYSQL_TEST_DSN="root@tcp(127.0.0.1:${G02_MYSQL_PORT:-13362})/fluxfeed
 export G02_REDIS_TEST_ADDR="127.0.0.1:${G02_REDIS_PORT:-16382}"
 export G02_KAFKA_TEST_ADDR="127.0.0.1:${G02_KAFKA_PORT:-19094}"
 cd FluxFeed/apps/api
-go test -race ./internal/application/interaction ./internal/infra/cache ./internal/interfaces/http/router \
-  -run 'TestActionCommitBeforeCache|TestGetStatsIgnoresLegacyCountersOnJSONMiss|TestInvalidateVideoStatClearsL1EvenWhenRedisFails|TestG02DurabilityIntegration' -v -count=1
+go test -buildvcs=false -race ./internal/application/interaction ./internal/infra/cache ./internal/interfaces/http/router \
+  -run 'TestActionCommitBeforeCache|TestGetStatsIgnoresLegacyCountersOnJSONMiss|TestInvalidateVideoStatClearsL1EvenWhenRedisFails|TestG02DurabilityIntegration|TestG02ActionRepositoryIntegration' -v -count=1

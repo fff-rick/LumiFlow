@@ -9,6 +9,7 @@ import (
 	infravideo "FluxFeed/internal/infra/persistence/video"
 	"context"
 	"errors"
+	"math/rand/v2"
 	"strings"
 	"time"
 
@@ -117,52 +118,29 @@ func (r *Repository) SetAction(ctx context.Context, userID int64, videoID int64,
 	var action ActionModel
 	var count int
 	var statDelta int
-	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// 先锁定公开视频，保证互动只发生在可互动的视频上。
-		if err := lockPublishedVideo(tx, videoID); err != nil {
-			return err
-		}
-
-		// 锁定用户在该视频上的同类行为记录，避免并发请求同时改计数。
-		findErr := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("user_id = ? AND video_id = ? AND action_type = ?", userID, videoID, actionType).
-			Take(&action).
-			Error
-		if findErr != nil && !errors.Is(findErr, gorm.ErrRecordNotFound) {
-			return findErr
-		}
-
-		delta := 0
-		nextStatus := actionStatusFromActive(active)
-		if errors.Is(findErr, gorm.ErrRecordNotFound) {
-			// 首次 DELETE 会创建取消态记录，保证后续 PUT/DELETE 都有稳定幂等基准。
-			action = ActionModel{
-				UserID:         userID,
-				VideoID:        videoID,
-				ActionType:     actionType,
-				Status:         nextStatus,
-				IdempotencyKey: idempotencyKeyPtr(idempotencyKey),
-			}
-			if err := tx.Create(&action).Error; err != nil {
+	for attempt := 0; attempt < 3; attempt++ {
+		// 重试必须丢弃前一次已回滚事务产生的状态、计数和增量。
+		action, count, statDelta = ActionModel{}, 0, 0
+		err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			if err := lockPublishedVideo(tx, videoID); err != nil {
 				return err
 			}
-			if active {
-				delta = 1
+			// 缺失行先插入取消态，避免 SELECT FOR UPDATE 的 gap 锁再升级为插入锁。
+			// 冲突只做主键自赋值，不能覆盖已提交的状态或幂等键。
+			placeholder := ActionModel{UserID: userID, VideoID: videoID, ActionType: actionType, Status: domaininteraction.ActionStatusCanceled}
+			if err := tx.Clauses(clause.OnConflict{DoUpdates: clause.Set{{Column: clause.Column{Name: "id"}, Value: gorm.Expr("id")}}}).Create(&placeholder).Error; err != nil {
+				return err
 			}
-		} else {
-			// 同一幂等键直接返回当前计数，避免客户端重试重复变更统计。
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+				Where("user_id = ? AND video_id = ? AND action_type = ?", userID, videoID, actionType).Take(&action).Error; err != nil {
+				return err
+			}
 			if idempotencyKey != "" && idempotencyKeyValue(action.IdempotencyKey) == idempotencyKey {
-				currentCount, err := currentActionCount(tx, videoID, actionType)
-				if err != nil {
-					return err
-				}
-				count = currentCount
-				return nil
+				count, err = currentActionCount(tx, videoID, actionType)
+				return err
 			}
-
-			// 只有状态真正变化时才更新 video_stat，重复 PUT 或 DELETE 保持计数稳定。
-			previousStatus := action.Status
-			previousIdempotencyKey := idempotencyKeyValue(action.IdempotencyKey)
+			delta := 0
+			nextStatus := actionStatusFromActive(active)
 			if action.Status != nextStatus {
 				if active {
 					delta = 1
@@ -170,31 +148,38 @@ func (r *Repository) SetAction(ctx context.Context, userID int64, videoID int64,
 					delta = -1
 				}
 			}
-			action.Status = nextStatus
-			action.IdempotencyKey = idempotencyKeyPtr(idempotencyKey)
-			if previousStatus != nextStatus || previousIdempotencyKey != idempotencyKey {
+			if action.Status != nextStatus || idempotencyKeyValue(action.IdempotencyKey) != idempotencyKey {
+				action.Status = nextStatus
+				action.IdempotencyKey = idempotencyKeyPtr(idempotencyKey)
 				if err := tx.Save(&action).Error; err != nil {
 					return err
 				}
 			}
-		}
-
-		if delta == 0 {
-			currentCount, err := currentActionCount(tx, videoID, actionType)
+			if delta == 0 {
+				count, err = currentActionCount(tx, videoID, actionType)
+				return err
+			}
+			count, err = updateActionStat(tx, videoID, actionType, delta)
 			if err != nil {
 				return err
 			}
-			count = currentCount
-			return nil
+			statDelta = delta
+			return infrarecommendation.InvalidateUserInterest(tx, userID)
+		})
+		var mysqlErr *mysql.MySQLError
+		if !errors.As(err, &mysqlErr) || mysqlErr.Number != 1213 || attempt == 2 {
+			break
 		}
+		// 只重试明确已被 MySQL 整体回滚的死锁；不重试提交结果不明确的网络错误。
+		timer := time.NewTimer(time.Duration(5+rand.IntN(16)) * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, 0, 0, ctx.Err()
+		case <-timer.C:
+		}
+	}
 
-		count, err = updateActionStat(tx, videoID, actionType, delta)
-		statDelta = delta
-		if err != nil {
-			return err
-		}
-		return infrarecommendation.InvalidateUserInterest(tx, userID)
-	})
 	if err != nil {
 		return nil, 0, 0, mapVideoError(err)
 	}
