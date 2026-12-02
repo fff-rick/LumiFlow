@@ -1,0 +1,6 @@
+Source run: 20261129T074308Z-284348, spread-10vu (excerpt)
+time="2026-11-29T15:43:12+08:00" level=error msg="{\"stage\":\"write\",\"action\":\"like\",\"expectedActive\":true,\"status\":500,\"apiError\":\"internal server error\",\"error\":\"\",\"errorCode\":1500}" source=console
+time="2026-11-29T15:43:12+08:00" level=error msg="{\"stage\":\"write\",\"action\":\"like\",\"expectedActive\":true,\"status\":500,\"apiError\":\"internal server error\",\"error\":\"\",\"errorCode\":1500}" source=console
+time="2026-11-29T15:43:12+08:00" level=error msg="{\"stage\":\"write\",\"action\":\"like\",\"expectedActive\":true,\"status\":500,\"apiError\":\"internal server error\",\"error\":\"\",\"errorCode\":1500}" source=console
+2026/11/29 15:43:12 [31;1m/home/xin/work/LumiFlow-g02/FluxFeed/apps/api/internal/infra/persistence/interaction/gorm.go:146 [35;1mError 1213 (40001): Deadlock found when trying to get lock; try restarting transaction
+[0m[33m[2.105ms] [34;1m[rows:0][0m INSERT INTO `interaction_action` (`user_id`,`video_id`,`action_type`,`status`,`idempotency_key`,`created_at`,`updated_at`) VALUES (1795938192039597,76,'LIKE',1,'20261129T074308Z-284348-5-0-like-on','2026-11-29 15:43:12.274','2026-11-29 15:43:12.274')

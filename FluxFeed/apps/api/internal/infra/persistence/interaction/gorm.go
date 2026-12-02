@@ -4,11 +4,13 @@ import (
 	domainaccount "FluxFeed/internal/domain/account"
 	domaininteraction "FluxFeed/internal/domain/interaction"
 	domainvideo "FluxFeed/internal/domain/video"
+	inframetrics "FluxFeed/internal/infra/metrics"
 	infraoutbox "FluxFeed/internal/infra/persistence/outbox"
 	infrarecommendation "FluxFeed/internal/infra/persistence/recommendation"
 	infravideo "FluxFeed/internal/infra/persistence/video"
 	"context"
 	"errors"
+	"math/rand/v2"
 	"strings"
 	"time"
 
@@ -117,52 +119,32 @@ func (r *Repository) SetAction(ctx context.Context, userID int64, videoID int64,
 	var action ActionModel
 	var count int
 	var statDelta int
-	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// 先锁定公开视频，保证互动只发生在可互动的视频上。
-		if err := lockPublishedVideo(tx, videoID); err != nil {
-			return err
-		}
-
-		// 锁定用户在该视频上的同类行为记录，避免并发请求同时改计数。
-		findErr := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("user_id = ? AND video_id = ? AND action_type = ?", userID, videoID, actionType).
-			Take(&action).
-			Error
-		if findErr != nil && !errors.Is(findErr, gorm.ErrRecordNotFound) {
-			return findErr
-		}
-
-		delta := 0
-		nextStatus := actionStatusFromActive(active)
-		if errors.Is(findErr, gorm.ErrRecordNotFound) {
-			// 首次 DELETE 会创建取消态记录，保证后续 PUT/DELETE 都有稳定幂等基准。
-			action = ActionModel{
-				UserID:         userID,
-				VideoID:        videoID,
-				ActionType:     actionType,
-				Status:         nextStatus,
-				IdempotencyKey: idempotencyKeyPtr(idempotencyKey),
-			}
-			if err := tx.Create(&action).Error; err != nil {
+	for attempt := 0; attempt < 3; attempt++ {
+		// 重试必须丢弃前一次已回滚事务产生的状态、计数和增量。
+		action, count, statDelta = ActionModel{}, 0, 0
+		started := time.Now()
+		err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			// 共享锁允许不同用户并行，仍阻止下架/删除在本事务提交前改变可互动状态。
+			var video infravideo.VideoModel
+			if err := tx.Select("id").Clauses(clause.Locking{Strength: "SHARE"}).Where("id = ? AND status = ?", videoID, domainvideo.StatusPublished).Take(&video).Error; err != nil {
 				return err
 			}
-			if active {
-				delta = 1
+			// 缺失行先插入取消态，避免 SELECT FOR UPDATE 的 gap 锁再升级为插入锁。
+			// 冲突只做主键自赋值，不能覆盖已提交的状态或幂等键。
+			placeholder := ActionModel{UserID: userID, VideoID: videoID, ActionType: actionType, Status: domaininteraction.ActionStatusCanceled}
+			if err := tx.Clauses(clause.OnConflict{DoUpdates: clause.Set{{Column: clause.Column{Name: "id"}, Value: gorm.Expr("id")}}}).Create(&placeholder).Error; err != nil {
+				return err
 			}
-		} else {
-			// 同一幂等键直接返回当前计数，避免客户端重试重复变更统计。
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+				Where("user_id = ? AND video_id = ? AND action_type = ?", userID, videoID, actionType).Take(&action).Error; err != nil {
+				return err
+			}
 			if idempotencyKey != "" && idempotencyKeyValue(action.IdempotencyKey) == idempotencyKey {
-				currentCount, err := currentActionCount(tx, videoID, actionType)
-				if err != nil {
-					return err
-				}
-				count = currentCount
-				return nil
+				count, err = currentActionCount(tx, videoID, actionType)
+				return err
 			}
-
-			// 只有状态真正变化时才更新 video_stat，重复 PUT 或 DELETE 保持计数稳定。
-			previousStatus := action.Status
-			previousIdempotencyKey := idempotencyKeyValue(action.IdempotencyKey)
+			delta := 0
+			nextStatus := actionStatusFromActive(active)
 			if action.Status != nextStatus {
 				if active {
 					delta = 1
@@ -170,31 +152,57 @@ func (r *Repository) SetAction(ctx context.Context, userID int64, videoID int64,
 					delta = -1
 				}
 			}
-			action.Status = nextStatus
-			action.IdempotencyKey = idempotencyKeyPtr(idempotencyKey)
-			if previousStatus != nextStatus || previousIdempotencyKey != idempotencyKey {
+			if action.Status != nextStatus || idempotencyKeyValue(action.IdempotencyKey) != idempotencyKey {
+				action.Status = nextStatus
+				action.IdempotencyKey = idempotencyKeyPtr(idempotencyKey)
 				if err := tx.Save(&action).Error; err != nil {
 					return err
 				}
 			}
-		}
-
-		if delta == 0 {
-			currentCount, err := currentActionCount(tx, videoID, actionType)
+			if delta == 0 {
+				count, err = currentActionCount(tx, videoID, actionType)
+				return err
+			}
+			// 先失效用户兴趣，缩短热点统计行持写锁的时间；评论路径在视频写锁后才锁统计行。
+			if err := infrarecommendation.InvalidateUserInterest(tx, userID); err != nil {
+				return err
+			}
+			count, err = updateActionStat(tx, videoID, actionType, delta)
 			if err != nil {
 				return err
 			}
-			count = currentCount
+			statDelta = delta
 			return nil
+		})
+		inframetrics.ObserveInteractionWrite(actionType, "transaction_attempt", started, err)
+		var mysqlErr *mysql.MySQLError
+		if !errors.As(err, &mysqlErr) || mysqlErr.Number != 1213 {
+			break
+		}
+		outcome := "retry"
+		if ctx.Err() != nil {
+			outcome = "canceled"
+		} else if attempt == 2 {
+			outcome = "exhausted"
+		}
+		inframetrics.InteractionDeadlocksTotal.WithLabelValues(actionType, outcome).Inc()
+		if outcome == "canceled" {
+			err = ctx.Err()
+		}
+		if outcome != "retry" {
+			break
 		}
 
-		count, err = updateActionStat(tx, videoID, actionType, delta)
-		statDelta = delta
-		if err != nil {
-			return err
+		// 只重试明确已被 MySQL 整体回滚的死锁；不重试提交结果不明确的网络错误。
+		timer := time.NewTimer(time.Duration(5+rand.IntN(16)) * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, 0, 0, ctx.Err()
+		case <-timer.C:
 		}
-		return infrarecommendation.InvalidateUserInterest(tx, userID)
-	})
+	}
+
 	if err != nil {
 		return nil, 0, 0, mapVideoError(err)
 	}
@@ -426,18 +434,29 @@ func lockPublishedVideo(tx *gorm.DB, videoID int64) error {
 
 // updateActionStat 根据行为类型选择要更新的统计字段。
 func updateActionStat(tx *gorm.DB, videoID int64, actionType string, delta int) (int, error) {
+	field := "favorite_count"
 	if actionType == domaininteraction.ActionTypeLike {
-		return updateVideoStatCounter(tx, videoID, "like_count", delta)
+		field = "like_count"
 	}
-	return updateVideoStatCounter(tx, videoID, "favorite_count", delta)
+	// 只更新目标计数；数据库持有统计行写锁直到提交，不会覆盖评论或另一种行为的计数。
+	if err := tx.Model(&infravideo.VideoStatModel{}).Where("video_id = ?", videoID).
+		Update(field, gorm.Expr("GREATEST("+field+" + ?, 0)", delta)).Error; err != nil {
+		return 0, err
+	}
+	// 即使 UPDATE 影响行数为零也读取并验证统计行，缺行会回滚整个互动事务。
+	return currentActionCount(tx, videoID, actionType)
 }
 
-// currentActionCount 根据行为类型读取当前统计值。
+// currentActionCount 的只读快照不额外持有统计行写锁；状态变化路径已通过 UPDATE 锁定该行。
 func currentActionCount(tx *gorm.DB, videoID int64, actionType string) (int, error) {
-	if actionType == domaininteraction.ActionTypeLike {
-		return currentVideoStatCounter(tx, videoID, "like_count")
+	var stat infravideo.VideoStatModel
+	if err := tx.Where("video_id = ?", videoID).Take(&stat).Error; err != nil {
+		return 0, mapVideoError(err)
 	}
-	return currentVideoStatCounter(tx, videoID, "favorite_count")
+	if actionType == domaininteraction.ActionTypeLike {
+		return stat.LikeCount, nil
+	}
+	return stat.FavoriteCount, nil
 }
 
 // updateVideoStatCounter 锁定 video_stat 后更新计数，避免并发写丢失。

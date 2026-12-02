@@ -1,0 +1,63 @@
+?   	FluxFeed/cmd/feed	[no test files]
+?   	FluxFeed/cmd/worker	[no test files]
+?   	FluxFeed/internal/application/account	[no test files]
+ok  	FluxFeed/internal/application/embedding	(cached)
+ok  	FluxFeed/internal/application/eventbus	(cached)
+?   	FluxFeed/internal/application/exposure	[no test files]
+ok  	FluxFeed/internal/application/feed	(cached)
+ok  	FluxFeed/internal/application/governance	(cached)
+ok  	FluxFeed/internal/application/interaction	(cached)
+?   	FluxFeed/internal/application/message	[no test files]
+?   	FluxFeed/internal/application/playback	[no test files]
+ok  	FluxFeed/internal/application/recommendation	(cached)
+?   	FluxFeed/internal/application/relation	[no test files]
+?   	FluxFeed/internal/application/video	[no test files]
+?   	FluxFeed/internal/domain/account	[no test files]
+ok  	FluxFeed/internal/domain/embedding	(cached)
+ok  	FluxFeed/internal/domain/exposure	(cached)
+?   	FluxFeed/internal/domain/feed	[no test files]
+?   	FluxFeed/internal/domain/interaction	[no test files]
+?   	FluxFeed/internal/domain/message	[no test files]
+?   	FluxFeed/internal/domain/playback	[no test files]
+?   	FluxFeed/internal/domain/recommendation	[no test files]
+?   	FluxFeed/internal/domain/relation	[no test files]
+ok  	FluxFeed/internal/domain/video	(cached)
+ok  	FluxFeed/internal/infra/auth	(cached)
+ok  	FluxFeed/internal/infra/cache	(cached)
+ok  	FluxFeed/internal/infra/config	(cached)
+?   	FluxFeed/internal/infra/database	[no test files]
+?   	FluxFeed/internal/infra/httpgin	[no test files]
+?   	FluxFeed/internal/infra/jwt	[no test files]
+?   	FluxFeed/internal/infra/metrics	[no test files]
+ok  	FluxFeed/internal/infra/mq	(cached)
+ok  	FluxFeed/internal/infra/observability	(cached)
+ok  	FluxFeed/internal/infra/persistence/account	(cached)
+?   	FluxFeed/internal/infra/persistence/embedding	[no test files]
+?   	FluxFeed/internal/infra/persistence/eventbus	[no test files]
+?   	FluxFeed/internal/infra/persistence/exposure	[no test files]
+?   	FluxFeed/internal/infra/persistence/feed	[no test files]
+ok  	FluxFeed/internal/infra/persistence/governance	(cached)
+?   	FluxFeed/internal/infra/persistence/interaction	[no test files]
+?   	FluxFeed/internal/infra/persistence/message	[no test files]
+ok  	FluxFeed/internal/infra/persistence/migration	(cached)
+?   	FluxFeed/internal/infra/persistence/outbox	[no test files]
+?   	FluxFeed/internal/infra/persistence/playback	[no test files]
+ok  	FluxFeed/internal/infra/persistence/recommendation	(cached)
+?   	FluxFeed/internal/infra/persistence/relation	[no test files]
+ok  	FluxFeed/internal/infra/persistence/roomprojection	(cached)
+?   	FluxFeed/internal/infra/persistence/video	[no test files]
+?   	FluxFeed/internal/interfaces/http/account	[no test files]
+?   	FluxFeed/internal/interfaces/http/exposure	[no test files]
+?   	FluxFeed/internal/interfaces/http/feed	[no test files]
+?   	FluxFeed/internal/interfaces/http/governance	[no test files]
+?   	FluxFeed/internal/interfaces/http/interaction	[no test files]
+?   	FluxFeed/internal/interfaces/http/message	[no test files]
+ok  	FluxFeed/internal/interfaces/http/middleware	(cached)
+ok  	FluxFeed/internal/interfaces/http/outbox	(cached)
+?   	FluxFeed/internal/interfaces/http/playback	[no test files]
+?   	FluxFeed/internal/interfaces/http/recommendation	[no test files]
+?   	FluxFeed/internal/interfaces/http/relation	[no test files]
+ok  	FluxFeed/internal/interfaces/http/router	0.011s
+ok  	FluxFeed/internal/interfaces/http/upload	(cached)
+?   	FluxFeed/internal/interfaces/http/video	[no test files]
+ok  	FluxFeed/test	(cached)

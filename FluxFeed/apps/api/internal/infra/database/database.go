@@ -13,8 +13,8 @@ import (
 
 // New 创建 MySQL 连接池，并用 Ping 提前验证配置是否可用。
 func New(dbcfg infraconfig.DatabaseConfig) (*sql.DB, error) {
-	// parseTime=true 让 DATETIME/TIMESTAMP 自动映射为 time.Time。
-	query := url.Values{"charset": {"utf8mb4"}, "parseTime": {"true"}, "loc": {"Local"}}
+	// 固定 utf8mb4；由驱动转义参数，避免每条 SQL 的临时 prepare/close 往返。
+	query := url.Values{"charset": {"utf8mb4"}, "parseTime": {"true"}, "loc": {"Local"}, "interpolateParams": {"true"}}
 	if tlsMode := strings.TrimSpace(dbcfg.TLS); tlsMode != "" {
 		query.Set("tls", tlsMode)
 	}

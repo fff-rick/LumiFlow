@@ -1,0 +1,124 @@
+{
+  "mode": "spread",
+  "vus": 10,
+  "iterations": 50,
+  "actionRows": 20,
+  "expectedActionRows": 20,
+  "stats": [
+    {
+      "VideoID": 461,
+      "LikeCount": 0,
+      "CommentCount": 0,
+      "FavoriteCount": 0,
+      "CreatedAt": "2026-11-30T08:48:31.137Z",
+      "UpdatedAt": "2026-11-30T08:48:31.137Z"
+    },
+    {
+      "VideoID": 462,
+      "LikeCount": 0,
+      "CommentCount": 0,
+      "FavoriteCount": 0,
+      "CreatedAt": "2026-11-30T08:48:31.143Z",
+      "UpdatedAt": "2026-11-30T08:48:31.143Z"
+    },
+    {
+      "VideoID": 463,
+      "LikeCount": 1,
+      "CommentCount": 0,
+      "FavoriteCount": 1,
+      "CreatedAt": "2026-11-30T08:48:31.15Z",
+      "UpdatedAt": "2026-11-30T08:48:46.117Z"
+    },
+    {
+      "VideoID": 464,
+      "LikeCount": 0,
+      "CommentCount": 0,
+      "FavoriteCount": 0,
+      "CreatedAt": "2026-11-30T08:48:31.156Z",
+      "UpdatedAt": "2026-11-30T08:48:46.309Z"
+    },
+    {
+      "VideoID": 465,
+      "LikeCount": 1,
+      "CommentCount": 0,
+      "FavoriteCount": 1,
+      "CreatedAt": "2026-11-30T08:48:31.161Z",
+      "UpdatedAt": "2026-11-30T08:48:46.052Z"
+    },
+    {
+      "VideoID": 466,
+      "LikeCount": 0,
+      "CommentCount": 0,
+      "FavoriteCount": 0,
+      "CreatedAt": "2026-11-30T08:48:31.168Z",
+      "UpdatedAt": "2026-11-30T08:48:46.013Z"
+    },
+    {
+      "VideoID": 467,
+      "LikeCount": 1,
+      "CommentCount": 0,
+      "FavoriteCount": 1,
+      "CreatedAt": "2026-11-30T08:48:31.175Z",
+      "UpdatedAt": "2026-11-30T08:48:45.619Z"
+    },
+    {
+      "VideoID": 468,
+      "LikeCount": 0,
+      "CommentCount": 0,
+      "FavoriteCount": 0,
+      "CreatedAt": "2026-11-30T08:48:31.182Z",
+      "UpdatedAt": "2026-11-30T08:48:46.071Z"
+    },
+    {
+      "VideoID": 469,
+      "LikeCount": 1,
+      "CommentCount": 0,
+      "FavoriteCount": 1,
+      "CreatedAt": "2026-11-30T08:48:31.188Z",
+      "UpdatedAt": "2026-11-30T08:48:45.464Z"
+    },
+    {
+      "VideoID": 470,
+      "LikeCount": 0,
+      "CommentCount": 0,
+      "FavoriteCount": 0,
+      "CreatedAt": "2026-11-30T08:48:31.194Z",
+      "UpdatedAt": "2026-11-30T08:48:46.356Z"
+    },
+    {
+      "VideoID": 471,
+      "LikeCount": 1,
+      "CommentCount": 0,
+      "FavoriteCount": 1,
+      "CreatedAt": "2026-11-30T08:48:31.199Z",
+      "UpdatedAt": "2026-11-30T08:48:45.878Z"
+    },
+    {
+      "VideoID": 472,
+      "LikeCount": 0,
+      "CommentCount": 0,
+      "FavoriteCount": 0,
+      "CreatedAt": "2026-11-30T08:48:31.205Z",
+      "UpdatedAt": "2026-11-30T08:48:46.078Z"
+    }
+  ],
+  "expectedCounts": {
+    "461": 0,
+    "462": 0,
+    "463": 1,
+    "464": 0,
+    "465": 1,
+    "466": 0,
+    "467": 1,
+    "468": 0,
+    "469": 1,
+    "470": 0,
+    "471": 1,
+    "472": 0
+  },
+  "mismatches": [],
+  "feedConvergenceMS": 20,
+  "exhaustedRetries": 0,
+  "k6Passed": true,
+  "passed": true
+}

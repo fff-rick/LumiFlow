@@ -61,8 +61,6 @@ type redisActionStatWriter interface {
 }
 
 type redisStatCacheClient interface {
-	redisActionStatReader
-	redisActionStatWriter
 	MGet(ctx context.Context, keys ...string) *redis.SliceCmd
 }
 
@@ -291,20 +289,6 @@ func getStats(ctx context.Context, client redisStatCacheClient, videoIDs []int64
 		}
 		stats[stat.VideoID] = &stat
 	}
-	for _, videoID := range videoIDs {
-		if stats[videoID] != nil {
-			continue
-		}
-		stat, ok, err := actionStatFromCache(ctx, client, videoID)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			continue
-		}
-		stats[videoID] = stat
-		_ = setActionStatJSON(ctx, client, feedStatKey(videoID), stat)
-	}
 	inframetrics.ObserveCacheRead("stat", len(videoIDs), len(stats), nil)
 	return stats, nil
 }
@@ -349,6 +333,15 @@ func (c *FeedCache) SetVideoStat(ctx context.Context, stat *domaininteraction.Vi
 		}
 	}
 	inframetrics.ObserveCacheWrite("stat", 1, err)
+	return err
+}
+
+// InvalidateVideoStat 在数据库提交后清除展示计数，缓存缺失由 Feed 从数据库重建。
+func (c *FeedCache) InvalidateVideoStat(ctx context.Context, videoID int64) error {
+	key := feedStatKey(videoID)
+	c.local.delete(key)
+	err := c.client.Del(ctx, key).Err()
+	inframetrics.ObserveCacheWrite("stat_invalidate", 1, err)
 	return err
 }
 
@@ -832,7 +825,7 @@ func (c *FeedCache) SetActionState(ctx context.Context, userID int64, videoID in
 	actionKey := interactionActionKey(userID, videoID, actionType)
 	counterBaseKey := interactionStatCounterBaseKey(videoID)
 	counterShardKey := interactionStatCounterShardKey(videoID, interactionStatCounterShardIndex(userID))
-	jsonKey := feedStatKey(videoID)
+	jsonKey := fmt.Sprintf("video:stat:v1:%d", videoID)
 	targetStatus := domaininteraction.ActionStatusCanceled
 	if active {
 		targetStatus = domaininteraction.ActionStatusActive
@@ -921,10 +914,6 @@ func actionStat(ctx context.Context, client redisActionStatReader, counterBaseKe
 		return &domainfeed.FeedStat{VideoID: videoID}, nil
 	}
 	return stat, nil
-}
-
-func actionStatFromCache(ctx context.Context, client redisActionStatReader, videoID int64) (*domainfeed.FeedStat, bool, error) {
-	return actionStatWithPresence(ctx, client, interactionStatCounterBaseKey(videoID), interactionStatCounterShardKeys(videoID), feedStatKey(videoID), videoID, nil)
 }
 
 func actionStatWithPresence(ctx context.Context, client redisActionStatReader, counterBaseKey string, counterShardKeys []string, jsonKey string, videoID int64, initialStat *domaininteraction.VideoStat) (*domainfeed.FeedStat, bool, error) {
@@ -1103,7 +1092,8 @@ func feedCardKey(videoID int64) string {
 }
 
 func feedStatKey(videoID int64) string {
-	return fmt.Sprintf("video:stat:v1:%d", videoID)
+	// v2 只接收数据库快照，隔离旧异步路径遗留的 JSON 和分片计数。
+	return fmt.Sprintf("video:stat:v2:%d", videoID)
 }
 
 func followingInboxKey(userID int64) string {

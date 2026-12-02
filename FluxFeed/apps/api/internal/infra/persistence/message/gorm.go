@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 type Repository struct {
@@ -23,6 +22,17 @@ func New(db *gorm.DB) *Repository {
 // Create 保存新消息；事件 ID 或幂等键命中时返回既有消息。
 func (r *Repository) Create(ctx context.Context, message *domainmessage.Message, idempotencyKey string) (*domainmessage.Message, bool, error) {
 	idempotencyKey = strings.TrimSpace(idempotencyKey)
+	// 常见的重复通知直接返回，唯一索引仍负责首次并发创建时的最终去重。
+	if message.EventID != "" || idempotencyKey != "" {
+		existing, err := r.findExisting(ctx, message.UserID, message.EventID, idempotencyKey)
+		if err == nil {
+			return restore(existing), false, nil
+		}
+		if !errors.Is(err, domainmessage.ErrMessageNotFound) {
+			return nil, false, err
+		}
+	}
+
 	model := MessageModel{
 		UserID:         message.UserID,
 		Type:           message.Type,
@@ -116,7 +126,6 @@ func (r *Repository) MarkRead(ctx context.Context, userID int64, messageIDs []in
 func (r *Repository) findExisting(ctx context.Context, userID int64, eventID string, idempotencyKey string) (MessageModel, error) {
 	var model MessageModel
 	query := r.db.WithContext(ctx).
-		Clauses(clause.Locking{Strength: "UPDATE"}).
 		Where("user_id = ?", userID)
 
 	eventID = strings.TrimSpace(eventID)

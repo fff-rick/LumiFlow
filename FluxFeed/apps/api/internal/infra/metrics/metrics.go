@@ -15,6 +15,15 @@ import (
 )
 
 var (
+	InteractionWriteDuration = prometheus.NewHistogramVec(prometheus.HistogramOpts{
+		Namespace: "gcfeed", Name: "interaction_write_duration_seconds",
+		Help:    "Interaction write stage duration; transaction_attempt includes pool wait and commit.",
+		Buckets: []float64{0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5},
+	}, []string{"action", "stage", "result"})
+	InteractionDeadlocksTotal = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Namespace: "gcfeed", Name: "interaction_deadlocks_total", Help: "MySQL 1213 outcomes for interaction transactions.",
+	}, []string{"action", "outcome"})
+
 	HTTPRequestsTotal = prometheus.NewCounterVec(
 		prometheus.CounterOpts{
 			Namespace: "gcfeed",
@@ -277,6 +286,8 @@ var (
 
 func init() {
 	prometheus.MustRegister(
+		InteractionWriteDuration,
+		InteractionDeadlocksTotal,
 		HTTPRequestsTotal,
 		HTTPRequestDuration,
 		FeedRequestsTotal,
@@ -516,4 +527,9 @@ func normalizeLabel(value string, fallback string) string {
 		return fallback
 	}
 	return value
+}
+
+// ObserveInteractionWrite uses only normalized action types and fixed internal stage names.
+func ObserveInteractionWrite(action, stage string, started time.Time, err error) {
+	InteractionWriteDuration.WithLabelValues(action, stage, resultLabel(err)).Observe(time.Since(started).Seconds())
 }

@@ -1,0 +1,7 @@
+{
+  "go": "go version go1.25.4 linux/amd64",
+  "k6": "k6 v2.2.0 (commit/00a9a1b7f5, go1.26.5, linux/amd64)",
+  "cpus": "8",
+  "docker": "29.8.0",
+  "candidate": "7d2bd30de155713ab5b16b559f3c5e2eda6b0ba7"
+}

@@ -1,0 +1,202 @@
+{
+  "date": "2026-11-30",
+  "candidate": "7d2bd30de155713ab5b16b559f3c5e2eda6b0ba7",
+  "matrixRunID": "20261130T084655Z-41707",
+  "sustainedRunID": "20261130T084951Z-44589",
+  "profiles": [
+    {
+      "file": "matrix/hot-10vu.summary.json",
+      "plan": {
+        "runID": "20261130T084655Z-41707",
+        "mode": "hot",
+        "vus": 10,
+        "iterations": 50,
+        "expectedCycles": 500,
+        "expectedLoadRequests": 8500,
+        "p95MS": 300,
+        "p99MS": 1000
+      },
+      "passed": true,
+      "requests": 8500
+    },
+    {
+      "file": "matrix/hot-2vu.summary.json",
+      "plan": {
+        "runID": "20261130T084655Z-41707",
+        "mode": "hot",
+        "vus": 2,
+        "iterations": 50,
+        "expectedCycles": 100,
+        "expectedLoadRequests": 1700,
+        "p95MS": 300,
+        "p99MS": 1000
+      },
+      "passed": true,
+      "requests": 1700
+    },
+    {
+      "file": "matrix/hot-30vu.summary.json",
+      "plan": {
+        "runID": "20261130T084655Z-41707",
+        "mode": "hot",
+        "vus": 30,
+        "iterations": 50,
+        "expectedCycles": 1500,
+        "expectedLoadRequests": 25500,
+        "p95MS": 300,
+        "p99MS": 1000
+      },
+      "passed": true,
+      "requests": 25500
+    },
+    {
+      "file": "matrix/spread-10vu.summary.json",
+      "plan": {
+        "runID": "20261130T084655Z-41707",
+        "mode": "spread",
+        "vus": 10,
+        "iterations": 50,
+        "expectedCycles": 500,
+        "expectedLoadRequests": 8500,
+        "p95MS": 300,
+        "p99MS": 1000
+      },
+      "passed": true,
+      "requests": 8500
+    },
+    {
+      "file": "matrix/spread-2vu.summary.json",
+      "plan": {
+        "runID": "20261130T084655Z-41707",
+        "mode": "spread",
+        "vus": 2,
+        "iterations": 50,
+        "expectedCycles": 100,
+        "expectedLoadRequests": 1700,
+        "p95MS": 300,
+        "p99MS": 1000
+      },
+      "passed": true,
+      "requests": 1700
+    },
+    {
+      "file": "matrix/spread-30vu.summary.json",
+      "plan": {
+        "runID": "20261130T084655Z-41707",
+        "mode": "spread",
+        "vus": 30,
+        "iterations": 50,
+        "expectedCycles": 1500,
+        "expectedLoadRequests": 25500,
+        "p95MS": 300,
+        "p99MS": 1000
+      },
+      "passed": true,
+      "requests": 25500
+    },
+    {
+      "file": "sustained/hot-30vu.summary.json",
+      "plan": {
+        "runID": "20261130T084951Z-44589",
+        "mode": "hot",
+        "vus": 30,
+        "iterations": 500,
+        "expectedCycles": 15000,
+        "expectedLoadRequests": 255000,
+        "p95MS": 300,
+        "p99MS": 1000
+      },
+      "passed": true,
+      "requests": 255000
+    }
+  ],
+  "totalLoadRequests": 326400,
+  "validation": {
+    "faultRegressionRace": {
+      "command": "bash acceptance/g02/run.sh",
+      "exitCode": 0
+    },
+    "goTest": {
+      "command": "go test -buildvcs=false ./...",
+      "exitCode": 0
+    },
+    "goVet": {
+      "command": "go vet -buildvcs=false ./...",
+      "exitCode": 0
+    },
+    "goBuild": {
+      "command": "go build -buildvcs=false ./cmd/feed ./cmd/worker",
+      "exitCode": 0
+    }
+  },
+  "diagnostics": {
+    "0f1521e-instrumented": "0f1521e plus uncommitted timing/capture changes, exclusive video guard, 30 VU x 10 iterations; failed latency gate",
+    "b783b63": "Complete first six-profile matrix retained; hot 30 VU failed p95=307.42ms. Final candidate reran all six profiles."
+  },
+  "artifacts": {
+    "diagnostics/0f1521e-instrumented/hot-30vu.metrics.prom": "6c7ceaa6368a8acd05851c8aef3e8a439e3f017f1cff3bbdb63fe4459153aea6",
+    "diagnostics/0f1521e-instrumented/hot-30vu.sql.json": "f7afcb69d7d044a89a7e95d06340f8654d1db0ac371b9c19f0aec459f9c83ea5",
+    "diagnostics/0f1521e-instrumented/hot-30vu.summary.json": "59f052d6f3307dfbaba9b07a99f88b6e6800ec05ebb350aa9d7c5ca542ee4116",
+    "diagnostics/b783b63/hot-10vu.metrics.prom": "ba67ae13f47064d03858a5002426ca37f1dcacd5fb0ddbfcc53fda92b5420a09",
+    "diagnostics/b783b63/hot-10vu.sql.json": "2a0f98688859584c3f7ffbac9825f898abd7115ae43b960ab1a57baf83481f91",
+    "diagnostics/b783b63/hot-10vu.summary.json": "b36bf53299f87cf180bcba4af59f0fa8b2da8d282ef6f5f7bef345167276b10b",
+    "diagnostics/b783b63/hot-2vu.metrics.prom": "88e1f7170e948cbcff0aa0262ba376b5d42feb8d471cacc800421f9035cb7eb9",
+    "diagnostics/b783b63/hot-2vu.sql.json": "e276c02a0c4ade7e60a4198557c2e0186d24caff32f0b4783d3f59e88470a400",
+    "diagnostics/b783b63/hot-2vu.summary.json": "c195b44abf4e4532e1d1113543b82656d6ccd4d54d833d0aec01c7a49f164683",
+    "diagnostics/b783b63/hot-30vu.metrics.prom": "f76bfe114b9e590e8557806004d8c67ed7e5cf68ca020aa563f1089f4d2b3323",
+    "diagnostics/b783b63/hot-30vu.sql.json": "b40afe01df0c7821fdf1b2632c669531570cb1209b3122ce1258cce8435f8e23",
+    "diagnostics/b783b63/hot-30vu.summary.json": "57e3f524cff45ae4a406d7c7ced13c1dd4d495e0adcf052204d1845ed7d7e8a3",
+    "diagnostics/b783b63/matrix.log": "0390480c3aa02e27596d0c718d932d03563f5d152c852b93016d8797ad6df2d1",
+    "diagnostics/b783b63/spread-10vu.metrics.prom": "4352a8cf2ccf2fbd092f95fd27bef06eba88fe2b7e7a235ac1ee17aaa94d2354",
+    "diagnostics/b783b63/spread-10vu.sql.json": "bd33d0a64238be9b2c7b616ad29db892eaf1c73c07ae704b23bf29b7f0db50f0",
+    "diagnostics/b783b63/spread-10vu.summary.json": "0f807dae43354d3409fbdccbdc37d3c8e112acd7f31e101647ad071a97c1574e",
+    "diagnostics/b783b63/spread-2vu.metrics.prom": "67896cd3e312042255b62b8f75eba3f826e1316d2af18783087c63787136d3bd",
+    "diagnostics/b783b63/spread-2vu.sql.json": "daa50c2890df6b2252b5a97a013b9a8d17172f739b79fb428fdd0b879eb7e387",
+    "diagnostics/b783b63/spread-2vu.summary.json": "d614b74b71fb97f017754129d5b504fbb61baaa6fdee5f6f0edc480af75f7617",
+    "diagnostics/b783b63/spread-30vu.metrics.prom": "74b1f460832f1c1bd3c0040b1197d019717be83512e3469f2484887e8f810e81",
+    "diagnostics/b783b63/spread-30vu.sql.json": "c0213da5b07cb8305757d09930c594b9cdc97cf6e3ad8fc66ebf77a64e9a1faf",
+    "diagnostics/b783b63/spread-30vu.summary.json": "10b581147f2faa69427c67c5309b5c8ffca7c5fd7bf2ae683c1ffe6b78bbcb6a",
+    "environment.json": "618ccf3bfc5c0bf2cc6e84eec498f694ae05b998ee725fb6a9ae9c26a5da1ff0",
+    "fault-regression.txt": "bac453d7c2006a0206da37515d58604aab4f13fa7c6b60dfcb821e5b8dc031a6",
+    "go-test.txt": "598609b0e8ab131ff471da77c6d1ceeb5f347f23a3fef945c8c472c39a4c3fb0",
+    "matrix/hot-10vu.metrics.prom": "cf5db91b756a027b5f255880482d2e3593c629bddd51414a9b952081c701fe1d",
+    "matrix/hot-10vu.protocol.json": "6ca760176945c2fe6142df58d52e1fa98466330c663626ad4b23c70af051d246",
+    "matrix/hot-10vu.sql.json": "b7c5bdf277903ada263ca8eccdb27aebc12807b0353771a78167e2643da1e49c",
+    "matrix/hot-10vu.summary.json": "ae098176587542c8c48beb1bbe172f4ba93a9d4fb7ff8f85b6d8c133a822251b",
+    "matrix/hot-2vu.metrics.prom": "b27dc267cfa969cb5221e4280a4f378006cbb75cf99796f432aae8faa2b11079",
+    "matrix/hot-2vu.protocol.json": "6ca760176945c2fe6142df58d52e1fa98466330c663626ad4b23c70af051d246",
+    "matrix/hot-2vu.sql.json": "eac5135af5f4485990b24e632281e5c128ad1d7ee2d6820e405a33289279f3ce",
+    "matrix/hot-2vu.summary.json": "7c7fa4ff843c620e6199eb2db7008da511d9ca0d2afccd185e083f8deb5394a5",
+    "matrix/hot-30vu.metrics.prom": "12def5b2767600868f436a38669993e922d434bf609badd70eaf337389accdee",
+    "matrix/hot-30vu.protocol.json": "6ca760176945c2fe6142df58d52e1fa98466330c663626ad4b23c70af051d246",
+    "matrix/hot-30vu.sql.json": "ef8265721cc3838f856034701fc2f3c10e9cb7adba88d35f1021bc4391044464",
+    "matrix/hot-30vu.summary.json": "aba6ea063f68b4922a4f03cbd51ea9bcb8f4aea977a94fc8d0d4e6f0648ca603",
+    "matrix/matrix.log": "38c10267d564510a21b135ed1d0b0d929b2f7dd35434caf5708fb7ee766987f2",
+    "matrix/spread-10vu.metrics.prom": "7b64dcf966082eb95d8fce000e20665d94d8060bf29d4fa82fdc4178cb809377",
+    "matrix/spread-10vu.protocol.json": "6ca760176945c2fe6142df58d52e1fa98466330c663626ad4b23c70af051d246",
+    "matrix/spread-10vu.sql.json": "94ddc751301267e61d09fe7f2cdb6c7260a823f5d200d877cbc1ea5903c60f87",
+    "matrix/spread-10vu.summary.json": "65f858ebb279e99c5606239ba1c8a3c7f00fc7dc1cb731abe8f22b61255009d1",
+    "matrix/spread-2vu.metrics.prom": "e7ae430f8c04e97c7e33ae0f020e47c19379ae373f32e0a444d237a5fa1ed09b",
+    "matrix/spread-2vu.protocol.json": "6ca760176945c2fe6142df58d52e1fa98466330c663626ad4b23c70af051d246",
+    "matrix/spread-2vu.sql.json": "c23449b6d936abd615b212244075a3c77488a65cdd3ea92f4c93c4991a808c9b",
+    "matrix/spread-2vu.summary.json": "892eca50b790b0a58b98b64a5cfd95c9effc80ef3e04d8523f2ae870db4eac85",
+    "matrix/spread-30vu.metrics.prom": "e513f99aa5aaf81d58fa2fed2e9774bb0ecab7cd608f1a1e26e72a7686b78a1d",
+    "matrix/spread-30vu.protocol.json": "6ca760176945c2fe6142df58d52e1fa98466330c663626ad4b23c70af051d246",
+    "matrix/spread-30vu.sql.json": "14402b10b873984dbd89cc85e06e268bf4aaa3070532904ecf7625d7d07760a7",
+    "matrix/spread-30vu.summary.json": "7d2b0796e1ec2e6e029500c3edecbfea7fb19c861e322c76ca4f0043e441edd9",
+    "sustained/hot-30vu.metrics.prom": "a214f7f5ac1a0eb258433c99f8b6675d2e6bd8dd354398f989404b9266b53c4a",
+    "sustained/hot-30vu.protocol.json": "6ca760176945c2fe6142df58d52e1fa98466330c663626ad4b23c70af051d246",
+    "sustained/hot-30vu.sql.json": "e1a6b9b8a5c14f727aca80a63eed20746e9f1f721baba1f2fd7de1e2f202a5a1",
+    "sustained/hot-30vu.summary.json": "6d583a8df0ecab6d21c6f93cafb190951d4094f128c394fc088699ab79229ce0",
+    "sustained/run.log": "7094949dc278d862152fa52bad27834ee28674f0977313837219d13e8682b0ac"
+  },
+  "logFormatting": {
+    "normalization": "Trailing whitespace removed; metric and JSON data unchanged. Original raw logs remain in ignored reports or /tmp.",
+    "originalSHA256": {
+      "fault-regression.txt": "9606dd800cf1222c5bb2c38fb87ee54893a9504efa7654c0948cb3294ba5e9dd",
+      "sustained/run.log": "cd77d516bf1d67f5d6b85ff607b83c7cd93d1cc297d9a9e3a5bc2a29e75fc556",
+      "matrix/matrix.log": "96951982335bb5e87b9494e2190d61c18f82cd9044db7f39f59a5b787ea68cab",
+      "diagnostics/b783b63/matrix.log": "0552eead0ab9933041f24880722a5b96ddda9095e3af56158dcc4de6e6e15f28"
+    }
+  }
+}
