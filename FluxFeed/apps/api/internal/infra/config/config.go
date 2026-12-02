@@ -43,32 +43,42 @@ func LoadConfig(path string) (*Config, error) {
 
 func applyEnvironment(cfg *Config) error {
 	setString(&cfg.Environment, "FLUXFEED_ENV")
-	setString(&cfg.JWT.Secret, "FLUXFEED_JWT_SECRET")
-	setString(&cfg.Internal.Token, "FLUXFEED_INTERNAL_TOKEN")
 	setString(&cfg.Admin.Account, "ADMIN")
-	setString(&cfg.Admin.Password, "ADMIN_PW")
 	setString(&cfg.Database.Host, "FLUXFEED_DATABASE_HOST")
 	setString(&cfg.Database.User, "FLUXFEED_DATABASE_USER")
-	setString(&cfg.Database.Password, "FLUXFEED_DATABASE_PASSWORD")
 	setString(&cfg.Database.Name, "FLUXFEED_DATABASE_NAME")
 	setString(&cfg.Database.TLS, "FLUXFEED_DATABASE_TLS")
 	setString(&cfg.Redis.Addr, "FLUXFEED_REDIS_ADDR")
-	setString(&cfg.Redis.Password, "FLUXFEED_REDIS_PASSWORD")
 	setString(&cfg.Redis.TLSServerName, "FLUXFEED_REDIS_TLS_SERVER_NAME")
 	setString(&cfg.Kafka.Username, "FLUXFEED_KAFKA_USERNAME")
-	setString(&cfg.Kafka.Password, "FLUXFEED_KAFKA_PASSWORD")
 	setString(&cfg.Kafka.TLSServerName, "FLUXFEED_KAFKA_TLS_SERVER_NAME")
-	setString(&cfg.RabbitMQ.URL, "FLUXFEED_RABBITMQ_URL")
 	setString(&cfg.Auth.PublicURL, "FLUXFEED_PUBLIC_URL")
 	setString(&cfg.Auth.SMTP.Host, "FLUXFEED_SMTP_HOST")
 	setString(&cfg.Auth.SMTP.Username, "FLUXFEED_SMTP_USERNAME")
-	setString(&cfg.Auth.SMTP.Password, "FLUXFEED_SMTP_PASSWORD")
 	setString(&cfg.Auth.SMTP.From, "FLUXFEED_SMTP_FROM")
 	setString(&cfg.Auth.SMTP.TLSMode, "FLUXFEED_SMTP_TLS_MODE")
 	setString(&cfg.Auth.Google.ClientID, "FLUXFEED_GOOGLE_CLIENT_ID")
-	setString(&cfg.Auth.Google.ClientSecret, "FLUXFEED_GOOGLE_CLIENT_SECRET")
 	setString(&cfg.Auth.GitHub.ClientID, "FLUXFEED_GITHUB_CLIENT_ID")
-	setString(&cfg.Auth.GitHub.ClientSecret, "FLUXFEED_GITHUB_CLIENT_SECRET")
+	for _, secret := range []struct {
+		name   string
+		target *string
+	}{
+		{"FLUXFEED_JWT_SECRET", &cfg.JWT.Secret},
+		{"FLUXFEED_INTERNAL_TOKEN", &cfg.Internal.Token},
+		{"ADMIN_PW", &cfg.Admin.Password},
+		{"FLUXFEED_DATABASE_PASSWORD", &cfg.Database.Password},
+		{"FLUXFEED_REDIS_PASSWORD", &cfg.Redis.Password},
+		{"FLUXFEED_KAFKA_PASSWORD", &cfg.Kafka.Password},
+		{"FLUXFEED_RABBITMQ_URL", &cfg.RabbitMQ.URL},
+		{"FLUXFEED_SMTP_PASSWORD", &cfg.Auth.SMTP.Password},
+		{"FLUXFEED_GOOGLE_CLIENT_SECRET", &cfg.Auth.Google.ClientSecret},
+		{"FLUXFEED_GITHUB_CLIENT_SECRET", &cfg.Auth.GitHub.ClientSecret},
+	} {
+		if err := setSecret(secret.target, secret.name); err != nil {
+			return err
+		}
+	}
+
 	if (cfg.Admin.Account == "") != (cfg.Admin.Password == "") {
 		return errors.New("ADMIN and ADMIN_PW must be configured together")
 	}
@@ -148,18 +158,22 @@ func validateAuthConfig(cfg *Config) error {
 }
 
 func validateProduction(cfg *Config) error {
-	if !strings.EqualFold(strings.TrimSpace(cfg.Environment), "production") {
+	switch strings.ToLower(strings.TrimSpace(cfg.Environment)) {
+	case "", "development", "test", "performance":
 		return nil
+	case "production":
+	default:
+		return fmt.Errorf("%w: FLUXFEED_ENV must be development, test, performance or production", ErrInvalidProductionConfig)
 	}
 	invalid := make([]string, 0)
-	if weakSecret(cfg.JWT.Secret, "replace-with-strong-secret") {
-		invalid = append(invalid, "FLUXFEED_JWT_SECRET must contain at least 32 characters")
+	if weakSecret(cfg.JWT.Secret, 32) {
+		invalid = append(invalid, "FLUXFEED_JWT_SECRET must contain at least 32 characters and must not use development or placeholder values")
 	}
-	if weakSecret(cfg.Internal.Token, "replace-with-internal-token") {
-		invalid = append(invalid, "FLUXFEED_INTERNAL_TOKEN must contain at least 32 characters")
+	if weakSecret(cfg.Internal.Token, 32) {
+		invalid = append(invalid, "FLUXFEED_INTERNAL_TOKEN must contain at least 32 characters and must not use development or placeholder values")
 	}
-	if strings.TrimSpace(cfg.Database.Password) == "" {
-		invalid = append(invalid, "FLUXFEED_DATABASE_PASSWORD is required")
+	if weakSecret(cfg.Database.Password, 16) {
+		invalid = append(invalid, "FLUXFEED_DATABASE_PASSWORD must contain at least 16 characters and must not use development or placeholder values")
 	}
 	if strings.EqualFold(strings.TrimSpace(cfg.Database.User), "root") || strings.TrimSpace(cfg.Database.User) == "" {
 		invalid = append(invalid, "FLUXFEED_DATABASE_USER must be a non-root account")
@@ -167,14 +181,14 @@ func validateProduction(cfg *Config) error {
 	if tlsMode := strings.ToLower(strings.TrimSpace(cfg.Database.TLS)); tlsMode == "" || tlsMode == "false" || tlsMode == "skip-verify" || tlsMode == "preferred" {
 		invalid = append(invalid, "FLUXFEED_DATABASE_TLS must enable certificate-verified TLS")
 	}
-	if strings.TrimSpace(cfg.Redis.Password) == "" {
-		invalid = append(invalid, "FLUXFEED_REDIS_PASSWORD is required")
+	if weakSecret(cfg.Redis.Password, 16) {
+		invalid = append(invalid, "FLUXFEED_REDIS_PASSWORD must contain at least 16 characters and must not use development or placeholder values")
 	}
 	if !cfg.Redis.TLS {
 		invalid = append(invalid, "FLUXFEED_REDIS_TLS must be true")
 	}
-	if len(cfg.Kafka.Brokers) > 0 && (strings.TrimSpace(cfg.Kafka.Username) == "" || strings.TrimSpace(cfg.Kafka.Password) == "") {
-		invalid = append(invalid, "Kafka credentials are required when Kafka is enabled")
+	if len(cfg.Kafka.Brokers) > 0 && (strings.TrimSpace(cfg.Kafka.Username) == "" || weakSecret(cfg.Kafka.Password, 16)) {
+		invalid = append(invalid, "Kafka requires a username and a non-development password of at least 16 characters")
 	}
 	if len(cfg.Kafka.Brokers) > 0 && !cfg.Kafka.TLS {
 		invalid = append(invalid, "FLUXFEED_KAFKA_TLS must be true when Kafka is enabled")
@@ -185,14 +199,20 @@ func validateProduction(cfg *Config) error {
 			invalid = append(invalid, "FLUXFEED_RABBITMQ_URL must contain credentials")
 		} else {
 			password, hasPassword := parsed.User.Password()
-			if strings.EqualFold(parsed.User.Username(), "guest") || !hasPassword || password == "" {
-				invalid = append(invalid, "RabbitMQ must not use guest or an empty password")
+			if strings.EqualFold(parsed.User.Username(), "guest") || !hasPassword || weakSecret(password, 16) {
+				invalid = append(invalid, "RabbitMQ requires a non-guest user and a non-development password of at least 16 characters")
 			}
 			if !strings.EqualFold(parsed.Scheme, "amqps") {
 				invalid = append(invalid, "RabbitMQ must use amqps in production")
 			}
 		}
 	}
+	if (cfg.Admin.Account == "") != (cfg.Admin.Password == "") {
+		invalid = append(invalid, "ADMIN and ADMIN_PW must be configured together")
+	} else if cfg.Admin.Account != "" && (strings.EqualFold(cfg.Admin.Account, "admin@lumiflow.test") || weakSecret(cfg.Admin.Password, 16) || len(cfg.Admin.Password) > 72) {
+		invalid = append(invalid, "bootstrap ADMIN must not use the development account; ADMIN_PW must contain 16..72 bytes and must not use development or placeholder values")
+	}
+
 	authEnabled := cfg.Auth.SMTP.Host != "" || cfg.Auth.Google.ClientID != "" || cfg.Auth.GitHub.ClientID != ""
 	if authEnabled && !strings.HasPrefix(strings.ToLower(cfg.Auth.PublicURL), "https://") {
 		invalid = append(invalid, "FLUXFEED_PUBLIC_URL must use https when account recovery or OAuth is enabled")
@@ -219,7 +239,42 @@ func splitNonEmpty(raw string) []string {
 	return values
 }
 
-func weakSecret(value string, forbidden string) bool {
+// setSecret supports mounted Docker/Kubernetes secret files without logging their contents.
+func setSecret(target *string, name string) error {
+	path, fromFile := os.LookupEnv(name + "_FILE")
+	if !fromFile {
+		setString(target, name)
+		return nil
+	}
+	if _, direct := os.LookupEnv(name); direct {
+		return fmt.Errorf("configure only one of %s and %s_FILE", name, name)
+	}
+	content, err := os.ReadFile(strings.TrimSpace(path))
+	if err != nil {
+		return fmt.Errorf("%s_FILE could not be read", name)
+	}
+	value := strings.TrimSpace(string(content))
+	if value == "" {
+		return fmt.Errorf("%s_FILE must not be empty", name)
+	}
+	*target = value
+	return nil
+}
+
+func weakSecret(value string, minimum int) bool {
 	value = strings.TrimSpace(value)
-	return len(value) < 32 || value == forbidden
+	if len(value) < minimum {
+		return true
+	}
+	lower := strings.ToLower(value)
+	for _, prefix := range []string{"replace_", "replace-with-", "generate_"} {
+		if strings.HasPrefix(lower, prefix) {
+			return true
+		}
+	}
+	switch lower {
+	case "fluxfeed-development-jwt-secret-1234567890", "fluxfeed-development-internal-token-123456", "adminpassword123!", "fluxfeed-password", "fluxfeed-redis-password", "dev-internal-service-token-change-me", "dev-media-callback-token-change-me", "dev-app-jwt-secret-change-me", "dev-token-secret-change-me":
+		return true
+	}
+	return false
 }

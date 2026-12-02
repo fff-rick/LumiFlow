@@ -100,11 +100,11 @@ services:
       - ./api/configs/config.docker.yaml:/app/configs/config.yaml:ro
       - api_uploads:/app/uploads
     environment:
-      FLUXFEED_ENV: development
+      FLUXFEED_ENV: ${FLUXFEED_ENV:-development}
       FLUXFEED_JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
       FLUXFEED_INTERNAL_TOKEN: ${INTERNAL_TOKEN:?set INTERNAL_TOKEN in .env}
-      ADMIN: ${ADMIN:?set ADMIN in .env}
-      ADMIN_PW: ${ADMIN_PW:?set ADMIN_PW in .env}
+      ADMIN: ${ADMIN:-}
+      ADMIN_PW: ${ADMIN_PW:-}
       FLUXFEED_DATABASE_USER: ${MYSQL_USER:?set MYSQL_USER in .env}
       FLUXFEED_DATABASE_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
       FLUXFEED_REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
@@ -149,7 +149,7 @@ services:
     volumes:
       - ./api/configs/config.docker.yaml:/app/configs/config.yaml:ro
     environment:
-      FLUXFEED_ENV: development
+      FLUXFEED_ENV: ${FLUXFEED_ENV:-development}
       FLUXFEED_JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
       FLUXFEED_INTERNAL_TOKEN: ${INTERNAL_TOKEN:?set INTERNAL_TOKEN in .env}
       FLUXFEED_DATABASE_USER: ${MYSQL_USER:?set MYSQL_USER in .env}

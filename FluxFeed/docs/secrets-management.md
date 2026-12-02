@@ -3,12 +3,12 @@
 ## 原则
 
 - 仓库、镜像和普通 ConfigMap 不保存真实密钥。
-- 本地 Docker Compose 从仓库根目录 `.env` 读取密钥；该文件已被 Git 忽略。
+- 独立 FluxFeed Compose 从 `FluxFeed/.env` 读取密钥；融合 Compose 从 `live-platform/.env.fusion` 读取；两者已被 Git 忽略。
 - Kubernetes 只引用预先创建的 `fluxfeed-secrets`，`apps/deploy.yaml` 不创建 Secret。
-- 生产启动必须设置 `FLUXFEED_ENV=production`。应用会拒绝弱 JWT/内部 Token、空数据库或 Redis 密码、root 数据库账号、RabbitMQ guest 账号以及未启用 TLS 的外部依赖。
+- 生产启动必须设置 `FLUXFEED_ENV=production`。JWT/内部 Token 至少 32 字节，数据库/Redis/Kafka/RabbitMQ 密码至少 16 字节，并拒绝已知开发值及 `GENERATE_*`、`REPLACE_*` 等占位值；管理员引导密码为 16–72 字节且不能使用开发账号。应用同时拒绝 root 数据库账号、RabbitMQ guest 账号以及未启用 TLS 的外部依赖。长度和已知默认值检查不等于密码强度评估，请独立随机生成。
 - 生产秘密应优先由云 Secret Manager、External Secrets Operator 或密封 Secret 系统管理；手工创建仅适合初次验证。
 
-## 本地 Docker Compose
+## 本地 Docker Compose（独立 FluxFeed）
 
 ```bash
 cp .env.example .env
@@ -22,6 +22,16 @@ make up
 ```
 
 不要把 `.env` 加入 Git，也不要在工单、聊天记录或构建日志中粘贴其内容。
+
+融合 Compose 的新安装使用 LumiFlow 根目录 `make dev-secrets`，已有数据卷的迁移步骤见 [live-platform 安全说明](../../live-platform/SECURITY.md)。生成文件只用于本地，不能直接拿来替换旧数据库的服务端密码。
+
+## 挂载 Secret 文件
+
+FluxFeed API 与 Worker 支持以下变量的 `_FILE` 形式：`FLUXFEED_JWT_SECRET`、`FLUXFEED_INTERNAL_TOKEN`、`ADMIN_PW`、`FLUXFEED_DATABASE_PASSWORD`、`FLUXFEED_REDIS_PASSWORD`、`FLUXFEED_KAFKA_PASSWORD`、`FLUXFEED_RABBITMQ_URL`、`FLUXFEED_SMTP_PASSWORD`、`FLUXFEED_GOOGLE_CLIENT_SECRET`、`FLUXFEED_GITHUB_CLIENT_SECRET`。
+
+例如通过生产部署清单只读挂载 Secret 到 `/run/secrets/fluxfeed_jwt`，并设置 `FLUXFEED_JWT_SECRET_FILE=/run/secrets/fluxfeed_jwt`。必须移除原 `FLUXFEED_JWT_SECRET`，不能同时配置（即使值为空）；文件不存在、不可读或去除首尾空白后为空时启动失败，错误不包含密钥内容。这是应用实现的读取逻辑，不能假定其他容器也支持 `_FILE`；当前开发 Compose 仍采用环境变量注入，需要单独的生产清单接入挂载文件。
+
+`ADMIN`/`ADMIN_PW`（或 `ADMIN_PW_FILE`）只创建新账号，不覆盖已有密码或权限。首次创建后移除两者即可关闭引导；普通改密走账户流程，不通过改环境变量后重启。允许的运行模式为 `development`、`test`、`performance`、`production`（空值沿用开发兼容行为），未知值会拒绝启动，避免误写 `prod` 绕过生产校验。
 
 ## Kubernetes
 
