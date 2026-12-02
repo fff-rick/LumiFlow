@@ -71,16 +71,16 @@ API 负责需要即时响应的账户、视频、Feed、关系和治理操作；
 ### Docker Compose 启动
 
 ```bash
-cp .env.example .env
-# 编辑 .env，将所有 GENERATE_* 值替换为随机值
+# 当前目录为 FluxFeed；调用 LumiFlow 根目录命令生成唯一的 .env
+make -C .. dev-secrets
 
 cd apps
-docker compose --env-file ../.env up -d --build
+docker compose --env-file ../../.env up -d --build
 ```
 
 `ADMIN` 与 `ADMIN_PW` 仅用于首次创建尚不存在的管理员账号。已有账号的密码、封禁状态、角色和权限不会在启动时被覆盖，也不会将已有普通用户提权。首次创建后可移除这对变量；改密使用正常账户流程，授权由有权限的管理员操作。登录成功后进入 `/admin`。部署环境必须使用随机强密码，不要沿用本地开发值；融合 Compose 的密钥文件另见[安全说明](../live-platform/SECURITY.md)。
 
-邮件找回和第三方登录是可选能力：在 `.env` 中完整配置 `FLUXFEED_SMTP_*` 后启用邮箱验证与密码重置，完整配置对应的 `FLUXFEED_GOOGLE_*` 或 `FLUXFEED_GITHUB_*` 后显示该登录入口。OAuth 回调地址分别为 `${FLUXFEED_PUBLIC_URL}/api/oauth/google/callback` 和 `${FLUXFEED_PUBLIC_URL}/api/oauth/github/callback`；未配置的入口不会出现在登录页。
+邮件找回和第三方登录是可选能力：在 LumiFlow 根目录 `.env` 中完整配置 `FLUXFEED_SMTP_*` 后启用邮箱验证与密码重置，完整配置对应的 `FLUXFEED_GOOGLE_*` 或 `FLUXFEED_GITHUB_*` 后显示该登录入口。OAuth 回调地址分别为 `${FLUXFEED_PUBLIC_URL}/api/oauth/google/callback` 和 `${FLUXFEED_PUBLIC_URL}/api/oauth/github/callback`；未配置的入口不会出现在登录页。
 
 启动后访问：
 
@@ -98,7 +98,7 @@ docker compose --env-file ../.env up -d --build
 
 ```bash
 cd apps
-docker compose --env-file ../.env down
+docker compose --env-file ../../.env down
 ```
 
 密钥注入、Kubernetes Secret 创建和轮换流程见 [Secrets Management](docs/secrets-management.md)。
@@ -114,7 +114,7 @@ make dev
 
 也可以分别运行 `make run-api`、`make run-worker` 与 `make web-dev`。API 默认读取 `apps/api/configs/config.yaml`；本地运行前请准备 MySQL、Redis 与 Kafka，并填入所需密钥。
 
-`make dev` 会加载 FluxFeed 根目录 `.env`，因此同样可通过 `ADMIN`、`ADMIN_PW` 首次创建本地管理员，不能用它重置已有账号。
+`make dev` 会加载 LumiFlow 根目录 `.env`，因此同样可通过 `ADMIN`、`ADMIN_PW` 首次创建本地管理员，不能用它重置已有账号。
 
 ## 工程与观测
 

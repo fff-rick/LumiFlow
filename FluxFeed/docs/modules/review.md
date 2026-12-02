@@ -40,7 +40,7 @@
 - `reviewer` 具有 `review.read` 与 `review.decide`，登录后进入 `/review` 专用工作台。
 - 未审核媒体仅允许作者和具有 `review.read` 权限的用户访问。
 
-FluxFeed 根目录 `.env` 中的 `ADMIN`、`ADMIN_PW` 仅用于首次创建尚不存在的管理员账号，并在同一个事务内授予 `super_admin`。已有账号的密码、状态和权限不变，普通账号也不会被提升。首次创建后可移除这对变量，不能靠重启恢复被封禁或撤权的账号。融合 Compose 则从 `live-platform/.env.fusion` 读取这对变量。该账号登录后自动进入 `/admin`。
+LumiFlow 根目录 `.env` 中的 `ADMIN`、`ADMIN_PW` 仅用于首次创建尚不存在的管理员账号，并在同一个事务内授予 `super_admin`。已有账号的密码、状态和权限不变，普通账号也不会被提升。首次创建后可移除这对变量，不能靠重启恢复被封禁或撤权的账号。融合 Compose 与独立 FluxFeed 共用此文件。该账号登录后自动进入 `/admin`。
 
 RBAC 启动种子只维护角色和权限定义，不再根据 `account.role=admin` 自动补发用户权限。升级前如存在缺少 `admin_user_role` 绑定的历史管理员，应先核实身份与授权记录，再由有权限的管理员显式分配角色；没有可用管理员时需走受控数据库运维与审计，不能依赖自动提权。
 

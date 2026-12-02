@@ -18,7 +18,7 @@ mysql_password=${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
 mysql_user=${MYSQL_USER:?MYSQL_USER is required}
 api_port=${PERFORMANCE_API_PORT:-8080}
 health_url=${PERFORMANCE_BASE_URL:-http://127.0.0.1:$api_port}
-compose=(docker compose --env-file "$repo_dir/.env" -f "$repo_dir/apps/docker-compose.yml" -f "$repo_dir/apps/docker-compose.performance.yml")
+compose=(docker compose --env-file "$repo_dir/../.env" -f "$repo_dir/apps/docker-compose.yml" -f "$repo_dir/apps/docker-compose.performance.yml")
 
 usage() {
   echo "usage: $0 {create|restore|verify} [snapshot-name]" >&2

@@ -21,7 +21,8 @@ API_DIR  := $(ROOT_DIR)/apps/api
 WEB_DIR  := $(ROOT_DIR)/apps/web
 BIN_DIR  := $(ROOT_DIR)/build
 
-COMPOSE := docker compose --env-file $(ROOT_DIR)/.env -f $(ROOT_DIR)/apps/docker-compose.yml
+ENV_FILE ?= $(abspath $(ROOT_DIR)/../.env)
+COMPOSE := docker compose --env-file "$(ENV_FILE)" -f $(ROOT_DIR)/apps/docker-compose.yml
 COMPOSE_PERFORMANCE := $(COMPOSE) -f $(ROOT_DIR)/apps/docker-compose.performance.yml
 
 GO_BUILD_ENV   := CGO_ENABLED=0

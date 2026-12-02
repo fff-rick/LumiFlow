@@ -11,7 +11,7 @@ mysql_password=${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
 mysql_user=${MYSQL_USER:?MYSQL_USER is required}
 artifact_dir=${PERFORMANCE_ARTIFACT_DIR:-$repo_dir/build/performance/medium-v1}
 snapshot_root=${PERFORMANCE_SNAPSHOT_DIR:-$repo_dir/build/performance/snapshots}
-compose=(docker compose --env-file "$repo_dir/.env" -f "$repo_dir/apps/docker-compose.yml" -f "$repo_dir/apps/docker-compose.performance.yml")
+compose=(docker compose --env-file "$repo_dir/../.env" -f "$repo_dir/apps/docker-compose.yml" -f "$repo_dir/apps/docker-compose.performance.yml")
 
 if [[ -z "$password" ]]; then
   echo "PERFORMANCE_PASSWORD is required and is only written to ignored local account-pool files" >&2

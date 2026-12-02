@@ -169,7 +169,7 @@ make dev-secrets
 make up
 ```
 
-`make dev-secrets` 将独立随机密钥写入已忽略的 `live-platform/.env.fusion`，权限为 `0600`，不会覆盖已有文件或输出密钥。**已有数据卷的环境应先按[安全说明](live-platform/SECURITY.md)迁移当前凭据**，不要直接生成新密码：MySQL 初始化环境变量不会修改已有数据库的密码。此融合 Compose 只供本地开发。
+`make dev-secrets` 将独立随机密钥写入已忽略的 `.env`，权限为 `0600`，不会覆盖已有文件或输出密钥。**已有数据卷的环境应先按[安全说明](live-platform/SECURITY.md)迁移当前凭据**，不要直接生成新密码：MySQL 初始化环境变量不会修改已有数据库的密码。此融合 Compose 只供本地开发。
 
 该命令会依次完成：
 
@@ -224,10 +224,10 @@ make up WEB_PORT=4000
 5. 主播在自己的直播间生成 OBS 凭证，使用自定义 RTMP 服务推流，媒体状态变为 `PUBLISHING` 后点击「开始直播」。
 6. 观众进入直播间后默认通过 WHEP 低延迟播放，也可切换到 720p/360p 自适应 HLS；点击「进入直播间」即可发送弹幕或点赞，客户端会自动维持在线心跳。
 
-融合 Compose 的开发管理员账号由 `live-platform/.env.fusion` 中的 `ADMIN`、`ADMIN_PW` 指定。全新环境默认账号为 `admin@lumiflow.test`，密码每次安装随机生成。仅在自己的终端查看：
+融合 Compose 的开发管理员账号由 `.env` 中的 `ADMIN`、`ADMIN_PW` 指定。全新环境默认账号为 `admin@lumiflow.test`，密码每次安装随机生成。仅在自己的终端查看：
 
 ```bash
-sed -n '/^ADMIN=/p; /^ADMIN_PW=/p' live-platform/.env.fusion
+sed -n '/^ADMIN=/p; /^ADMIN_PW=/p' .env
 ```
 
 不要粘贴输出到聊天、工单或日志。启动引导只创建尚不存在的账号；已有账号的密码、封禁状态和权限均保持原样，改环境变量或重启不能重置密码。首次创建后可将 `ADMIN`、`ADMIN_PW` 一并留空，后续改密走正常账户流程。迁移前已存在的账号仍使用数据库中的原密码。

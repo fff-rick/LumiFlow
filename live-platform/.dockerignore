@@ -1,5 +1,7 @@
 .git
 .github
+.env
+.env.*
 reports
 benchmark/raw
 *.zip

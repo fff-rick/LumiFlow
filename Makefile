@@ -7,13 +7,13 @@ BACKEND_DIR := $(ROOT_DIR)/live-platform
 FRONTEND_DIR := $(ROOT_DIR)/frontend/next-app
 
 COMPOSE_PROJECT ?= lumiflow
-FUSION_ENV ?= $(BACKEND_DIR)/.env.fusion
+ENV_FILE ?= $(ROOT_DIR)/.env
 WEB_PORT ?= 8080
 S ?=
 
 PUBLIC_URL := http://127.0.0.1:$(WEB_PORT)
 COMPOSE := docker compose \
-	--env-file "$(FUSION_ENV)" \
+	--env-file "$(ENV_FILE)" \
 	--project-directory $(BACKEND_DIR) \
 	--project-name $(COMPOSE_PROJECT) \
 	-f $(BACKEND_DIR)/docker-compose.yml \
@@ -44,7 +44,7 @@ frontend-deps: $(FRONTEND_STAMP) ## 为本地检查安装统一前端依赖
 
 .PHONY: dev-secrets
 dev-secrets: ## 为全新开发环境生成一次本地密钥文件（已有数据卷先按安全手册迁移）
-	@python3 "$(BACKEND_DIR)/scripts/init_fusion_env.py" "$(FUSION_ENV)"
+	@python3 "$(BACKEND_DIR)/scripts/init_fusion_env.py" "$(ENV_FILE)"
 
 .PHONY: compose-config
 compose-config: ## 校验单入口融合 Compose 配置

@@ -4,15 +4,22 @@ from pathlib import Path
 import secrets
 import sys
 
+SECRET_NAMES = (
+    "FLUXFEED_JWT_SECRET", "FLUXFEED_INTERNAL_TOKEN",
+    "FLUXFEED_MYSQL_ROOT_PASSWORD", "FLUXFEED_DATABASE_PASSWORD",
+    "FLUXFEED_REDIS_PASSWORD", "ADMIN_PW",
+    "MYSQL_ROOT_PASSWORD", "MYSQL_PASSWORD", "REDIS_PASSWORD",
+    "RABBITMQ_PASSWORD", "JWT_SECRET", "INTERNAL_TOKEN", "GRAFANA_ADMIN_PASSWORD",
+)
+
 
 def initialize(path: Path) -> bool:
-    values = {name: secrets.token_hex(32) for name in (
-        "FLUXFEED_JWT_SECRET", "FLUXFEED_INTERNAL_TOKEN",
-        "FLUXFEED_MYSQL_ROOT_PASSWORD", "FLUXFEED_DATABASE_PASSWORD",
-        "FLUXFEED_REDIS_PASSWORD", "ADMIN_PW",
-    )}
-    content = "# Local development only. Do not commit or share.\nADMIN=admin@lumiflow.test\n"
-    content += "".join(f"{name}={value}\n" for name, value in values.items())
+    template = Path(__file__).resolve().parents[2] / ".env.example"
+    values = {name: secrets.token_hex(32) for name in SECRET_NAMES}
+    content = ""
+    for line in template.read_text().splitlines():
+        name = line.split("=", 1)[0]
+        content += (f"{name}={values[name]}" if name in values else line) + "\n"
     try:
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     except FileExistsError:

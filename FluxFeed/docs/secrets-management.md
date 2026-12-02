@@ -3,19 +3,19 @@
 ## 原则
 
 - 仓库、镜像和普通 ConfigMap 不保存真实密钥。
-- 独立 FluxFeed Compose 从 `FluxFeed/.env` 读取密钥；融合 Compose 从 `live-platform/.env.fusion` 读取；两者已被 Git 忽略。
+- 融合 Compose、独立 FluxFeed 和本机启动脚本统一读取 LumiFlow 根目录 `.env`；该文件已被 Git 忽略。
 - Kubernetes 只引用预先创建的 `fluxfeed-secrets`，`apps/deploy.yaml` 不创建 Secret。
 - 生产启动必须设置 `FLUXFEED_ENV=production`。JWT/内部 Token 至少 32 字节，数据库/Redis/Kafka/RabbitMQ 密码至少 16 字节，并拒绝已知开发值及 `GENERATE_*`、`REPLACE_*` 等占位值；管理员引导密码为 16–72 字节且不能使用开发账号。应用同时拒绝 root 数据库账号、RabbitMQ guest 账号以及未启用 TLS 的外部依赖。长度和已知默认值检查不等于密码强度评估，请独立随机生成。
 - 生产秘密应优先由云 Secret Manager、External Secrets Operator 或密封 Secret 系统管理；手工创建仅适合初次验证。
 
-## 本地 Docker Compose（独立 FluxFeed）
+## 本地 Docker Compose
 
 ```bash
-cp .env.example .env
-openssl rand -hex 32
+# 从 LumiFlow 根目录执行
+make dev-secrets
 ```
 
-将生成值分别写入 `.env`，然后运行：
+唯一的 `.env` 已生成，随后从 LumiFlow 根目录启动融合环境；若需要独立 FluxFeed，可运行 `make -C FluxFeed up`：
 
 ```bash
 make up
