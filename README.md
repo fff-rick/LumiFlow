@@ -1,10 +1,10 @@
-<p align="center">
+<!-- <p align="center">
   <img src="assets/logo.png" alt="LumiFlow" width="440" />
 </p>
 
 <p align="center">
   <strong>视频 · 直播 · 社交，一套账号与一个入口</strong>
-</p>
+</p> -->
 
 <p align="center">
   <img src="https://img.shields.io/badge/Frontend-Next.js%2016-000000?logo=nextdotjs" alt="Next.js 16" />
