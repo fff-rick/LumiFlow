@@ -1,10 +1,10 @@
-<p align="center">
+<!-- <p align="center">
   <img src="assets/logo.png" alt="LumiFlow" width="440" />
 </p>
 
 <p align="center">
   <strong>视频 · 直播 · 社交，一套账号与一个入口</strong>
-</p>
+</p> -->
 
 <p align="center">
   <img src="https://img.shields.io/badge/Frontend-Next.js%2016-000000?logo=nextdotjs" alt="Next.js 16" />
@@ -246,7 +246,7 @@ make up WEB_PORT=4000
 | `make logs S=lumiflow-web` | 只看统一前端日志 |
 | `make logs S=live-api` | 只看统一网关日志 |
 | `make logs S=fluxfeed-api` | 只看 FluxFeed API 日志 |
-| `make check` | 运行两套 Go 测试及前端类型、Lint、构建检查 |
+| `make check` | 运行两套 Go 测试及前端请求测试、类型、Lint、全量依赖审计、构建检查 |
 | `make down` | 停止容器并保留数据 |
 
 ## 端口与安全边界
@@ -297,6 +297,7 @@ make up WEB_PORT=4000
 
 ## 进一步阅读
 
+- [生产级差距评估与升级路线图](docs/生产级差距评估与升级路线图.md)
 - [直播平台与 FluxFeed 微服务融合方案](docs/直播平台与FluxFeed微服务融合方案.md)
 - [内部 gRPC 联调与性能优化方案](docs/内部gRPC联调与性能优化方案.md)
 - [LUMI LIVE 详细说明](live-platform/README.md)
