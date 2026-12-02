@@ -98,13 +98,13 @@ func TestKafkaSASLRequiresCredentials(t *testing.T) {
 	}
 }
 
-func TestStatsOnlyWorkerDoesNotRequireKafkaCredentials(t *testing.T) {
+func TestStatsOnlyWorkerRequiresKafkaCredentials(t *testing.T) {
 	t.Setenv("WORKER_ROLES", "stats")
 	t.Setenv("KAFKA_SASL_MECHANISM", "scram-sha-512")
 	t.Setenv("KAFKA_SASL_USERNAME", "")
 	t.Setenv("KAFKA_SASL_PASSWORD", "")
-	if _, err := Load(); err != nil {
-		t.Fatalf("stats-only worker should not require Kafka credentials: %v", err)
+	if _, err := Load(); err == nil {
+		t.Fatal("expected stats worker to require Kafka credentials")
 	}
 }
 
@@ -132,6 +132,7 @@ func TestKafkaConsumerRetryPolicy(t *testing.T) {
 	t.Setenv("KAFKA_CONSUMER_MAX_RETRIES", "")
 	t.Setenv("KAFKA_CONSUMER_RETRY_BACKOFF", "")
 	t.Setenv("KAFKA_CONSUMER_RETRY_MAX_BACKOFF", "")
+	t.Setenv("KAFKA_CONSUMER_MAX_READY_LAG", "")
 	cfg, err := Load()
 	if err != nil {
 		t.Fatal(err)
@@ -139,11 +140,21 @@ func TestKafkaConsumerRetryPolicy(t *testing.T) {
 	if cfg.Kafka.ConsumerMaxRetries != 6 || cfg.Kafka.ConsumerRetryBackoff != time.Second || cfg.Kafka.ConsumerRetryMaxBackoff != 10*time.Second {
 		t.Fatalf("retry policy=%+v", cfg.Kafka)
 	}
+	if cfg.Kafka.ConsumerMaxReadyLag != 1000 {
+		t.Fatalf("ready lag=%d want 1000", cfg.Kafka.ConsumerMaxReadyLag)
+	}
 
 	t.Setenv("KAFKA_CONSUMER_RETRY_BACKOFF", "3s")
 	t.Setenv("KAFKA_CONSUMER_RETRY_MAX_BACKOFF", "2s")
 	if _, err := Load(); err == nil {
 		t.Fatal("expected max backoff validation error")
+	}
+
+	t.Setenv("KAFKA_CONSUMER_RETRY_BACKOFF", "1s")
+	t.Setenv("KAFKA_CONSUMER_RETRY_MAX_BACKOFF", "10s")
+	t.Setenv("KAFKA_CONSUMER_MAX_READY_LAG", "-1")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected max ready lag validation error")
 	}
 }
 

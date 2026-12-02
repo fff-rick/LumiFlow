@@ -72,6 +72,7 @@ configMapGenerator:
       - KAFKA_BROKERS=kafka:9092
       - KAFKA_DANMAKU_TOPIC=live.danmaku.v1
       - KAFKA_GIFT_TOPIC=live.gift.v1
+      - KAFKA_STATS_TOPIC=live.stats.v1
       - KAFKA_IDENTITY_TOPIC=integration.identity.v1
       - KAFKA_VIDEO_INTEGRATION_TOPIC=integration.video.v1
       - KAFKA_ROOM_INTEGRATION_TOPIC=integration.room.v1
@@ -91,6 +92,7 @@ configMapGenerator:
       - KAFKA_CONSUMER_MAX_RETRIES=6
       - KAFKA_CONSUMER_RETRY_BACKOFF=1s
       - KAFKA_CONSUMER_RETRY_MAX_BACKOFF=10s
+      - KAFKA_CONSUMER_MAX_READY_LAG=1000
       - OUTBOX_POLL_INTERVAL=100ms
       - OUTBOX_BATCH_SIZE=100
       - OUTBOX_LEASE=30s

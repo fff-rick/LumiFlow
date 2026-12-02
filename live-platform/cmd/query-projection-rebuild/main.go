@@ -19,6 +19,7 @@ func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	dsns := map[string]string{
 		"identity": strings.TrimSpace(os.Getenv("IDENTITY_MYSQL_DSN")),
+		"room":     strings.TrimSpace(os.Getenv("ROOM_MYSQL_DSN")),
 		"archive":  strings.TrimSpace(os.Getenv("ARCHIVE_MYSQL_DSN")),
 		"commerce": strings.TrimSpace(os.Getenv("COMMERCE_MYSQL_DSN")),
 		"query":    strings.TrimSpace(os.Getenv("QUERY_WRITER_MYSQL_DSN")),
@@ -55,12 +56,12 @@ func main() {
 			os.Exit(1)
 		}
 	}
-	counts, err := queryrebuild.Rebuild(ctx, stores["identity"], stores["archive"], stores["commerce"], queryprojection.NewRepository(stores["query"]), batch)
+	counts, err := queryrebuild.Rebuild(ctx, stores["identity"], stores["room"], stores["archive"], stores["commerce"], queryprojection.NewRepository(stores["query"]), batch)
 	if err != nil {
 		log.Error("rebuild query projections", "error", err)
 		os.Exit(1)
 	}
-	log.Info("query projections rebuilt", "users", counts.Users, "danmaku", counts.Danmaku, "gifts", counts.Gifts)
+	log.Info("query projections rebuilt", "users", counts.Users, "rooms", counts.Rooms, "danmaku", counts.Danmaku, "gifts", counts.Gifts)
 }
 
 func env(key, fallback string) string {

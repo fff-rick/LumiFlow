@@ -14,8 +14,9 @@ import (
 // Event type values are part of the Kafka wire contract. Keep existing values
 // stable; introduce a new value instead of changing one already consumed.
 const (
-	EventTypeDanmakuSent = "danmaku.sent"
-	EventTypeGiftSent    = "gift.sent"
+	EventTypeDanmakuSent      = "danmaku.sent"
+	EventTypeGiftSent         = "gift.sent"
+	EventTypeRoomStatsUpdated = "room.stats.updated"
 )
 
 type Envelope struct {

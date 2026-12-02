@@ -102,7 +102,7 @@ LUMI LIVE 的重点不是模拟播放器，而是展示**高并发互动业务�
 | `live-interaction` | 弹幕、点赞、限流与热点保护 |
 | `live-presence` | 进退房、心跳、在线列表与观众榜 |
 | `live-commerce` | 钱包、礼物、幂等订单与 Transactional Outbox |
-| `live-query` | 消息历史、房间统计、在线观众与观众榜读取 |
+| `live-query` | 房间列表、详情、消息历史与聚合统计本地读模型 |
 | `live-worker` | Outbox 发布、礼物实时投递、弹幕归档、统计聚合与点赞快照 |
 | Centrifugo | WebSocket 鉴权、房间频道订阅与实时广播 |
 | MySQL / Redis / Kafka | 持久化业务数据、承载短状态与限流、传递领域事件 |
@@ -198,7 +198,7 @@ make compose-ha-down      # 停止 HA 演练并删除其数据卷
 make smoke-ui             # UI 冒烟测试
 make smoke-m8             # M8 本地冒烟测试
 make migrate              # 单独执行数据库迁移
-make query-projection-rebuild # 幂等重建 Query 用户与消息投影
+make query-projection-rebuild # 幂等重建 Query 用户、房间与消息投影
 make metrics-load         # 启动项目并执行全链路指标压测
 make k6-system-load       # 使用 k6 执行多场景系统联合压测
 ```
@@ -233,9 +233,11 @@ make k6-system-load       # 使用 k6 执行多场景系统联合压测
 | `IDENTITY_MYSQL_DSN` / `ROOM_MYSQL_DSN` | Identity 与 Room 独立 schema 连接串 |
 | `COMMERCE_MYSQL_DSN` / `ARCHIVE_MYSQL_DSN` | 交易与归档 schema 连接串 |
 | `QUERY_MYSQL_DSN` / `QUERY_WRITER_MYSQL_DSN` | Query 只读连接与投影写入连接 |
-| `KAFKA_QUERY_MESSAGE_PROJECTION_GROUP` | Query 用户、弹幕与礼物读模型 consumer group |
+| `KAFKA_QUERY_MESSAGE_PROJECTION_GROUP` | Query 用户、房间、消息与统计读模型 consumer group |
+| `KAFKA_STATS_TOPIC` | 房间统计快照 Topic，默认 `live.stats.v1` |
 | `KAFKA_CONSUMER_MAX_RETRIES` | 瞬时消费错误最大重试次数，默认 6；耗尽后进入 DLQ |
 | `KAFKA_CONSUMER_RETRY_BACKOFF` / `KAFKA_CONSUMER_RETRY_MAX_BACKOFF` | 消费重试初始及最大指数退避，默认 1s / 10s |
+| `KAFKA_CONSUMER_MAX_READY_LAG` | Worker `/ready` 允许的已分配分区总积压，默认 1000 条；设为 0 要求完全追平 |
 | `QUERY_PROJECTION_REBUILD_BATCH_SIZE` | Query 权威快照重建批大小，默认 200 |
 | `REDIS_ADDR` / `REDIS_URL` | Redis 地址或 `redis://` / `rediss://` URL |
 | `KAFKA_BROKERS` | Kafka Broker 列表；Gateway 不需要 |
@@ -314,6 +316,7 @@ make record-release ARGS='--service live-api --version v1.2.3 --revision <git-sh
 - [协议契约](doc/contracts/README.md)
 - [容量与压测报告](benchmark/README.md)
 - [M8 就绪与运行手册](doc/operations/m8-production-readiness.md)
+- [P6 Query / Worker 验收与切换](doc/operations/p6-query-worker-acceptance.md)
 - [Docker 本地 HA 演练](<doc/operations/Docker本地HA演练.md>)
 - [微服务细化拆分与边界测试](doc/microservices/README.md)
 - [微服务化与分布式演进计划](<doc/微服务化与分布式演进计划.md>)

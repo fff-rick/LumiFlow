@@ -281,7 +281,9 @@ P4 功能代码已完成；由于发布观察、独立故障验证和生产切�
 
 ## 阶段 P6：读模型、Worker 和 DLQ 收口
 
-**当前进度：** P6.1 已完成用户展示、弹幕和礼物消息的 Query 本地实体投影，移除运行时安全定义视图，并提供幂等快照重建命令；P6.2 已统一有限重试、指数退避、DLQ 和人工幂等重放。投影滞后 readiness 和剩余房间/统计投影继续推进。
+**当前进度：** P6.1 已完成用户展示、弹幕和礼物消息的 Query 本地实体投影；P6.2 已统一有限重试、指数退避、DLQ 和人工幂等重放；P6.3 已完成 Worker 真实 readiness；P6.4 已将房间卡片和统计切换到 Query 本地事件投影，并移除 Query 的 Redis 运行依赖。
+
+本地融合 Compose 的空闲就绪、依赖恢复、真实业务投影和定向快照重建已通过，见 [P6 验收与切换](../operations/p6-query-worker-acceptance.md)。生产切流、完整统计恢复及多 Broker / HA 演练尚未完成，不能据此将 P6 的全部生产门槛标为通过。
 
 ### 目标
 
@@ -289,11 +291,11 @@ P4 功能代码已完成；由于发布观察、独立故障验证和生产切�
 
 ### 实施项
 
-1. Query 改为完全消费事件构建读模型，不再联查 Identity、Room、Commerce 或 Archive 源表。用户展示与消息历史已完成；房间卡片和统计待完成。
+1. Query 改为完全消费事件构建读模型，不再联查 Identity、Room、Commerce 或 Archive 源表。已完成：用户展示、房间卡片、消息历史和统计均由 Kafka 投影到 Query schema；Gateway 的房间列表、详情、消息和统计读取均路由到 Query。
 2. Danmaku Archive、Gift Delivery、Query Projector、Like Snapshot 使用独立 Deployment 与账号。
 3. 每个 consumer group 配置 DLQ、有限重试、指数退避和人工重放命令。已完成。
 4. 重放必须先经过同一 schema 校验和幂等键，不允许跳过业务验证直接写投影。
-5. 将 Worker readiness 从“进程活着”升级为依赖可用、consumer 正常加入 group、投影未超过最大滞后。
+5. 将 Worker readiness 从“进程活着”升级为依赖可用、consumer 正常加入 group、投影未超过最大滞后。已完成：`/health` 保持存活探针，`/ready` 检查角色实际使用的 MySQL、Redis、Kafka、Centrifugo、Identity 上游，并按 `KAFKA_CONSUMER_MAX_READY_LAG` 限制已分配分区总积压。
 
 ### 完成门槛
 

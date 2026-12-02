@@ -108,6 +108,10 @@ func TestARCH002ServiceDatabaseConnectionBaseline(t *testing.T) {
 
 func TestARCH003And004ServiceImportBoundaries(t *testing.T) {
 	root := repositoryRoot(t)
+	query := strings.Join(importsOf(t, root, "cmd/query/main.go"), "\n")
+	if strings.Contains(query, "/internal/store/redisstore") {
+		t.Fatal("Query must read its MySQL projections instead of runtime Redis state")
+	}
 	interaction := strings.Join(importsOf(t, root, "cmd/interaction/main.go"), "\n")
 	for _, forbidden := range []string{"database/sql", "/internal/store/mysqlstore", "/internal/gift", "/internal/wallet"} {
 		if strings.Contains(interaction, forbidden) {
@@ -141,9 +145,9 @@ func TestARCH005SQLTableOwnershipBaseline(t *testing.T) {
 		"outbox":          set("outbox_events"),
 		"projectionevent": set("outbox_events"),
 		"httpapi":         set("room_message_feed", "user_display_projection"),
-		"querymodel":      set("user_display_projection"),
-		"queryprojection": set("room_message_feed", "user_display_projection"),
-		"queryrebuild":    set("users", "outbox_events", "danmaku_records", "gift_orders", "gifts"),
+		"querymodel":      set("user_display_projection", "room_card_projection", "room_stats_projection"),
+		"queryprojection": set("room_message_feed", "user_display_projection", "room_card_projection", "room_stats_projection"),
+		"queryrebuild":    set("users", "live_rooms", "outbox_events", "danmaku_records", "gift_orders", "gifts"),
 		"videoprojection": set("fluxfeed_video_projection"),
 	}
 	schemaTables := set("room_message_feed", "user_display_projection")
@@ -240,8 +244,9 @@ func TestARCH006RedisKeyOwnershipBaseline(t *testing.T) {
 func TestARCH007EventTypeOwnership(t *testing.T) {
 	root := repositoryRoot(t)
 	owners := map[string][]string{
-		"EventTypeDanmakuSent": {"internal/danmaku/", "internal/queryprojection/"},
-		"EventTypeGiftSent":    {"internal/gift/", "internal/queryprojection/"},
+		"EventTypeDanmakuSent":      {"internal/danmaku/", "internal/queryprojection/"},
+		"EventTypeGiftSent":         {"internal/gift/", "internal/queryprojection/"},
+		"EventTypeRoomStatsUpdated": {"internal/stats/", "internal/queryprojection/"},
 	}
 	for symbol, allowedOwners := range owners {
 		err := filepath.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {

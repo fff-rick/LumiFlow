@@ -256,8 +256,8 @@ JWT 初期可继续使用共享 HMAC secret；完成边界收口后改为 Identi
 | 类型 | 所有内容 |
 | --- | --- |
 | MySQL schema | `query` |
-| 表 | `room_cards`、`room_message_feed`、`user_display_projection`、`query_processed_events` |
-| Redis | `live:query:room:{room_id}:stats`、房间列表缓存 |
+| 表 | `room_card_projection`、`room_stats_projection`、`room_message_feed`、`user_display_projection` |
+| Redis | 无运行时依赖；后续只有出现明确缓存收益时再引入只读缓存 |
 
 `room_message_feed.message_id` 必须唯一：弹幕使用现有 `message_id`，礼物使用 `gift:{order_no}`。重复、乱序事件不得生成重复消息。
 

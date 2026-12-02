@@ -117,7 +117,7 @@ func TestGatewayPreservesUpstreamHTTPContract(t *testing.T) {
 		status                 int
 	}{
 		{"interaction", "/api/v1/rooms/9/danmaku", `{"content":"blocked"}`, "SENSITIVE_CONTENT", http.StatusUnprocessableEntity},
-		{"commerce", "/api/v1/rooms/9/gifts", `{"gift_id":1,"count":1}`, "GIFT_RATE_LIMITED", http.StatusTooManyRequests},
+		{"commerce", "/api/v1/rooms/9/gifts", `{"gift_id":1,"count":1,"expected_user_id":9}`, "GIFT_RATE_LIMITED", http.StatusTooManyRequests},
 		{"query", "/api/v1/rooms/9/stats", `{"unused":true}`, "STATS_UNAVAILABLE", http.StatusServiceUnavailable},
 		{"video", "/api/v1/videos", `{"title":"clip"}`, "VIDEO_CREATED", http.StatusCreated},
 	}

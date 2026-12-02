@@ -128,6 +128,7 @@ type KafkaConfig struct {
 	Brokers                       []string
 	DanmakuTopic                  string
 	GiftTopic                     string
+	StatsTopic                    string
 	IdentityTopic                 string
 	VideoIntegrationTopic         string
 	RoomIntegrationTopic          string
@@ -147,6 +148,7 @@ type KafkaConfig struct {
 	ConsumerMaxRetries            int
 	ConsumerRetryBackoff          time.Duration
 	ConsumerRetryMaxBackoff       time.Duration
+	ConsumerMaxReadyLag           int64
 	TLSEnabled                    bool
 	SASLMechanism                 string
 	SASLUsername                  string
@@ -409,7 +411,7 @@ func Load() (Config, error) {
 	if rawRoles := strings.TrimSpace(os.Getenv("WORKER_ROLES")); rawRoles != "" {
 		needsKafkaCredentials = false
 		for _, role := range workerRoles {
-			if role == "outbox" || role == "identity-outbox" || role == "room-outbox" || role == "gift-consumer" || role == "danmaku-consumer" || role == "identity-projection" || role == "video-projection" || role == "interaction-projection" || role == "commerce-projection" || role == "presence-access-projection" || role == "room-identity-projection" || role == "query-message-projection" {
+			if role == "stats" || role == "outbox" || role == "identity-outbox" || role == "room-outbox" || role == "gift-consumer" || role == "danmaku-consumer" || role == "identity-projection" || role == "video-projection" || role == "interaction-projection" || role == "commerce-projection" || role == "presence-access-projection" || role == "room-identity-projection" || role == "query-message-projection" {
 				needsKafkaCredentials = true
 				break
 			}
@@ -433,6 +435,10 @@ func Load() (Config, error) {
 	consumerRetryMaxBackoff, err := time.ParseDuration(env("KAFKA_CONSUMER_RETRY_MAX_BACKOFF", "10s"))
 	if err != nil || consumerRetryMaxBackoff < consumerRetryBackoff || consumerRetryMaxBackoff > 10*time.Second {
 		return Config{}, fmt.Errorf("KAFKA_CONSUMER_RETRY_MAX_BACKOFF must be between KAFKA_CONSUMER_RETRY_BACKOFF and 10s")
+	}
+	consumerMaxReadyLag, err := strconv.ParseInt(env("KAFKA_CONSUMER_MAX_READY_LAG", "1000"), 10, 64)
+	if err != nil || consumerMaxReadyLag < 0 || consumerMaxReadyLag > 1_000_000_000 {
+		return Config{}, fmt.Errorf("KAFKA_CONSUMER_MAX_READY_LAG must be between 0 and 1000000000")
 	}
 	outboxPoll, err := time.ParseDuration(env("OUTBOX_POLL_INTERVAL", "100ms"))
 	if err != nil || outboxPoll <= 0 {
@@ -559,6 +565,7 @@ func Load() (Config, error) {
 			Brokers:                       kafkaBrokers,
 			DanmakuTopic:                  env("KAFKA_DANMAKU_TOPIC", "live.danmaku.v1"),
 			GiftTopic:                     env("KAFKA_GIFT_TOPIC", "live.gift.v1"),
+			StatsTopic:                    env("KAFKA_STATS_TOPIC", "live.stats.v1"),
 			IdentityTopic:                 env("KAFKA_IDENTITY_TOPIC", "integration.identity.v1"),
 			VideoIntegrationTopic:         env("KAFKA_VIDEO_INTEGRATION_TOPIC", "integration.video.v1"),
 			RoomIntegrationTopic:          env("KAFKA_ROOM_INTEGRATION_TOPIC", "integration.room.v1"),
@@ -578,6 +585,7 @@ func Load() (Config, error) {
 			ConsumerMaxRetries:            consumerMaxRetries,
 			ConsumerRetryBackoff:          consumerRetryBackoff,
 			ConsumerRetryMaxBackoff:       consumerRetryMaxBackoff,
+			ConsumerMaxReadyLag:           consumerMaxReadyLag,
 			TLSEnabled:                    kafkaTLSEnabled,
 			SASLMechanism:                 kafkaSASLMechanism,
 			SASLUsername:                  os.Getenv("KAFKA_SASL_USERNAME"),
