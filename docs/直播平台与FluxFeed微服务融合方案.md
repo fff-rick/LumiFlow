@@ -142,7 +142,7 @@ LUMI 内部服务从网关换发的 JWT 取得用户，不接受客户端传入�
 
 由于没有历史数据，视频 API 在联合环境验证后可一次性切换；开关仅保留在网关，避免客户端和多个后端各自判定流量。
 
-本地 P2 联调使用 `cd live-platform && docker compose -f docker-compose.yml -f docker-compose.integration.yml -p lumiflow up --build -d live-api prometheus` 启动。该覆盖文件为 FluxFeed 创建独立 MySQL/Redis，复用 LUMI 的 Kafka、OTel Collector 和 Prometheus；`live-api` 会连带启动 FluxFeed worker。除网关外，FluxFeed API、worker、数据库、Kafka 和观测组件均不映射宿主机端口；FluxFeed API 仅由 `live-api` 经 `http://fluxfeed-api:8080` 访问。P2 默认在宿主机 `18080` 暴露网关，避免与单独启动的 LUMI 环境冲突；服务就绪后执行 `./scripts/p2_fluxfeed_smoke.sh`，验证注册、直播域身份投影、受控资产上传、视频创建/幂等重试/列表/删除及 Feed 路由。上传卷仅用于本地联调；生产部署必须改接对象存储/CDN。
+本地 P2 联调先按 [安全说明](../live-platform/SECURITY.md) 准备融合凭据（全新环境在 LumiFlow 根目录 `make dev-secrets`，已有数据卷先迁移当前凭据），再使用 `cd live-platform && docker compose --env-file ../.env -f docker-compose.yml -f docker-compose.integration.yml -p lumiflow up --build -d live-api prometheus` 启动。该覆盖文件为 FluxFeed 创建独立 MySQL/Redis，复用 LUMI 的 Kafka、OTel Collector 和 Prometheus；`live-api` 会连带启动 FluxFeed worker。除网关外，FluxFeed API、worker、数据库、Kafka 和观测组件均不映射宿主机端口；FluxFeed API 仅由 `live-api` 经 `http://fluxfeed-api:8080` 访问。P2 默认在宿主机 `18080` 暴露网关，避免与单独启动的 LUMI 环境冲突；服务就绪后执行 `./scripts/p2_fluxfeed_smoke.sh`，验证注册、直播域身份投影、受控资产上传、视频创建/幂等重试/列表/删除及 Feed 路由。上传卷仅用于本地联调；生产部署必须改接对象存储/CDN。
 
 ## 8. 验收门槛
 

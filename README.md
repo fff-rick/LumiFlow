@@ -148,6 +148,7 @@ LumiFlow/
 
 - Docker Engine 或 Docker Desktop，且支持 Compose v2
 - `curl`
+- Python 3（首次生成本地开发密钥时使用）
 - 推荐至少 8 GB 可用内存和 15 GB 可用磁盘空间
 
 运行系统不需要本机安装 Node.js 或 Go，它们都在容器内构建。只有执行 `make check` 时，才需要本机准备 Node.js 20+、npm 和 Go 1.25+。
@@ -161,11 +162,14 @@ make doctor
 
 ### 2. 一键启动完整系统
 
-在项目根目录执行：
+全新环境（没有已有数据库数据卷）在项目根目录执行：
 
 ```bash
+make dev-secrets
 make up
 ```
+
+`make dev-secrets` 将独立随机密钥写入已忽略的 `.env`，权限为 `0600`，不会覆盖已有文件或输出密钥。**已有数据卷的环境应先按[安全说明](live-platform/SECURITY.md)迁移当前凭据**，不要直接生成新密码：MySQL 初始化环境变量不会修改已有数据库的密码。此融合 Compose 只供本地开发。
 
 该命令会依次完成：
 
@@ -220,14 +224,13 @@ make up WEB_PORT=4000
 5. 主播在自己的直播间生成 OBS 凭证，使用自定义 RTMP 服务推流，媒体状态变为 `PUBLISHING` 后点击「开始直播」。
 6. 观众进入直播间后默认通过 WHEP 低延迟播放，也可切换到 720p/360p 自适应 HLS；点击「进入直播间」即可发送弹幕或点赞，客户端会自动维持在线心跳。
 
-融合 Compose 内置开发管理员：
+融合 Compose 的开发管理员账号由 `.env` 中的 `ADMIN`、`ADMIN_PW` 指定。全新环境默认账号为 `admin@lumiflow.test`，密码每次安装随机生成。仅在自己的终端查看：
 
-```text
-账号：admin@lumiflow.test
-密码：AdminPassword123!
+```bash
+sed -n '/^ADMIN=/p; /^ADMIN_PW=/p' .env
 ```
 
-该账号和所有 Compose 密钥仅供本地开发，部署前必须替换。
+不要粘贴输出到聊天、工单或日志。启动引导只创建尚不存在的账号；已有账号的密码、封禁状态和权限均保持原样，改环境变量或重启不能重置密码。首次创建后可将 `ADMIN`、`ADMIN_PW` 一并留空，后续改密走正常账户流程。迁移前已存在的账号仍使用数据库中的原密码。
 
 ## 常用命令
 
@@ -235,6 +238,7 @@ make up WEB_PORT=4000
 | --- | --- |
 | `make help` | 查看全部统一命令 |
 | `make doctor` | 检查本机运行环境 |
+| `make dev-secrets` | 为全新开发环境生成一次私有密钥文件 |
 | `make up` / `make dev` | 启动完整融合系统 |
 | `make services-up` | 构建并后台启动全部融合服务 |
 | `make frontend` | 构建并启动容器化统一前端及依赖 |

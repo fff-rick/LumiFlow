@@ -1,3 +1,5 @@
+# DEVELOPMENT ONLY: not a production deployment manifest.
+# Load credentials with --env-file /path/to/LumiFlow/.env (make dev-secrets).
 # Run from the repository root with `make up`. The web entry and SRS media
 # ports and the local realtime socket are published; business APIs and other
 # infrastructure remain internal.
@@ -38,13 +40,13 @@ services:
   fluxfeed-mysql:
     image: mysql:8.4
     environment:
-      MYSQL_ROOT_PASSWORD: fluxfeed-root
+      MYSQL_ROOT_PASSWORD: "${FLUXFEED_MYSQL_ROOT_PASSWORD:?set FLUXFEED_MYSQL_ROOT_PASSWORD in .env}"
       MYSQL_DATABASE: FluxFeed
       MYSQL_USER: fluxfeed
-      MYSQL_PASSWORD: fluxfeed-password
+      MYSQL_PASSWORD: "${FLUXFEED_DATABASE_PASSWORD:?set FLUXFEED_DATABASE_PASSWORD in .env}"
     command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci"]
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pfluxfeed-root"]
+      test: ["CMD-SHELL", 'MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" mysqladmin ping -h 127.0.0.1 -uroot']
       interval: 3s
       timeout: 2s
       retries: 30
@@ -55,8 +57,8 @@ services:
     image: redis:7.4-alpine
     command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
     environment:
-      REDIS_PASSWORD: fluxfeed-redis-password
-      REDISCLI_AUTH: fluxfeed-redis-password
+      REDIS_PASSWORD: "${FLUXFEED_REDIS_PASSWORD:?set FLUXFEED_REDIS_PASSWORD in .env}"
+      REDISCLI_AUTH: "${FLUXFEED_REDIS_PASSWORD:?set FLUXFEED_REDIS_PASSWORD in .env}"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 2s
@@ -81,20 +83,26 @@ services:
       context: ../FluxFeed/apps/api
       dockerfile: Dockerfile
     environment: &fluxfeed-env
-      FLUXFEED_ENV: development
-      FLUXFEED_JWT_SECRET: fluxfeed-development-jwt-secret-1234567890
-      FLUXFEED_INTERNAL_TOKEN: fluxfeed-development-internal-token-123456
-      ADMIN: admin@lumiflow.test
-      ADMIN_PW: AdminPassword123!
+      FLUXFEED_ENV: "${FLUXFEED_ENV:-development}"
+      FLUXFEED_JWT_SECRET: "${FLUXFEED_JWT_SECRET:?set FLUXFEED_JWT_SECRET in .env}"
+      FLUXFEED_INTERNAL_TOKEN: "${FLUXFEED_INTERNAL_TOKEN:?set FLUXFEED_INTERNAL_TOKEN in .env}"
+      ADMIN: "${ADMIN:-}"
+      ADMIN_PW: "${ADMIN_PW:-}"
       FLUXFEED_DATABASE_HOST: fluxfeed-mysql
       FLUXFEED_DATABASE_USER: fluxfeed
-      FLUXFEED_DATABASE_PASSWORD: fluxfeed-password
+      FLUXFEED_DATABASE_PASSWORD: "${FLUXFEED_DATABASE_PASSWORD:?set FLUXFEED_DATABASE_PASSWORD in .env}"
       FLUXFEED_REDIS_ADDR: fluxfeed-redis:6379
-      FLUXFEED_REDIS_PASSWORD: fluxfeed-redis-password
+      FLUXFEED_REDIS_PASSWORD: "${FLUXFEED_REDIS_PASSWORD:?set FLUXFEED_REDIS_PASSWORD in .env}"
       FLUXFEED_KAFKA_BROKERS: kafka:19092
       # OAuth callbacks travel through the fused Next frontend's /api/oauth
       # BFF, so FluxFeed must issue its callback URLs for that public origin.
       FLUXFEED_PUBLIC_URL: "${FLUXFEED_PUBLIC_URL:-http://127.0.0.1:8080}"
+      FLUXFEED_SMTP_HOST: "${FLUXFEED_SMTP_HOST:-}"
+      FLUXFEED_SMTP_PORT: "${FLUXFEED_SMTP_PORT:-587}"
+      FLUXFEED_SMTP_USERNAME: "${FLUXFEED_SMTP_USERNAME:-}"
+      FLUXFEED_SMTP_PASSWORD: "${FLUXFEED_SMTP_PASSWORD:-}"
+      FLUXFEED_SMTP_FROM: "${FLUXFEED_SMTP_FROM:-}"
+      FLUXFEED_SMTP_TLS_MODE: "${FLUXFEED_SMTP_TLS_MODE:-starttls}"
       FLUXFEED_GOOGLE_CLIENT_ID: "${FLUXFEED_GOOGLE_CLIENT_ID:-}"
       FLUXFEED_GOOGLE_CLIENT_SECRET: "${FLUXFEED_GOOGLE_CLIENT_SECRET:-}"
       FLUXFEED_GITHUB_CLIENT_ID: "${FLUXFEED_GITHUB_CLIENT_ID:-}"

@@ -14,7 +14,7 @@ brew install k6
 
 ```bash
 cd /Users/fluxfeed/repositories/FluxFeed/apps
-docker compose --env-file ../.env up -d --build
+docker compose --env-file ../../.env up -d --build
 ```
 
 确认 API 正常：

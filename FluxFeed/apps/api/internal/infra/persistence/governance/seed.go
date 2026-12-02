@@ -8,11 +8,12 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/go-sql-driver/mysql"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
-// EnsureAdmin idempotently creates or refreshes the administrator configured through the environment.
+// EnsureAdmin creates a missing bootstrap administrator; existing accounts are never changed.
 func EnsureAdmin(db *gorm.DB, account, password string) error {
 	account, password = strings.TrimSpace(account), strings.TrimSpace(password)
 	if account == "" && password == "" {
@@ -21,26 +22,29 @@ func EnsureAdmin(db *gorm.DB, account, password string) error {
 	if account == "" || password == "" {
 		return fmt.Errorf("ADMIN and ADMIN_PW must be configured together")
 	}
-	admin, err := domainaccount.New(account, password, "FluxFeed Admin")
-	if err != nil {
-		return fmt.Errorf("invalid bootstrap admin: %w", err)
-	}
 	return db.Transaction(func(tx *gorm.DB) error {
 		var row infraaccount.UserModel
 		err := tx.Where("account = ?", account).Take(&row).Error
-		switch {
-		case errors.Is(err, gorm.ErrRecordNotFound):
-			row = infraaccount.UserModel{Account: admin.Account, Password: admin.Password, Nickname: admin.Nickname, Status: domainaccount.StatusNormal, Role: domainaccount.RoleAdmin}
-			if err := tx.Create(&row).Error; err != nil {
-				return err
-			}
-		case err != nil:
-			return err
-		default:
-			if err := tx.Model(&row).Updates(map[string]any{"password": admin.Password, "role": domainaccount.RoleAdmin, "status": domainaccount.StatusNormal}).Error; err != nil {
-				return err
-			}
+		if err == nil {
+			return nil
 		}
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		admin, err := domainaccount.New(account, password, "FluxFeed Admin")
+		if err != nil {
+			return fmt.Errorf("invalid bootstrap admin: %w", err)
+		}
+		row = infraaccount.UserModel{Account: admin.Account, Password: admin.Password, Nickname: admin.Nickname, Status: domainaccount.StatusNormal, Role: domainaccount.RoleAdmin}
+		if err := tx.Create(&row).Error; err != nil {
+			// Concurrent startup may have created this account; never grant roles to the winner.
+			var duplicate *mysql.MySQLError
+			if errors.As(err, &duplicate) && duplicate.Number == 1062 {
+				return nil
+			}
+			return err
+		}
+
 		var super RoleModel
 		if err := tx.Where("name = ?", "super_admin").Take(&super).Error; err != nil {
 			return err
@@ -120,10 +124,7 @@ func SeedRBAC(db *gorm.DB) error {
 				}
 			}
 		}
-		var super RoleModel
-		if err := tx.Where("name = ?", "super_admin").Take(&super).Error; err != nil {
-			return err
-		}
-		return tx.Exec("INSERT IGNORE INTO admin_user_role (user_id, role_id, created_at) SELECT id, ?, NOW() FROM account WHERE role = 'admin'", super.ID).Error
+		// Rebuilding role definitions must not restore permissions revoked from existing users.
+		return nil
 	})
 }
