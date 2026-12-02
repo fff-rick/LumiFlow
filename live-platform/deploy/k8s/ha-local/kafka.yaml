@@ -58,3 +58,25 @@ metadata:
   namespace: live-platform
   labels: {strimzi.io/cluster: kafka}
 spec: {partitions: 6, replicas: 3}
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: live.stats.v1
+  namespace: live-platform
+  labels: {strimzi.io/cluster: kafka}
+spec:
+  partitions: 6
+  replicas: 3
+  config: {retention.ms: 604800000}
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: live.stats.v1.dlq
+  namespace: live-platform
+  labels: {strimzi.io/cluster: kafka}
+spec:
+  partitions: 6
+  replicas: 3
+  config: {retention.ms: 2592000000}

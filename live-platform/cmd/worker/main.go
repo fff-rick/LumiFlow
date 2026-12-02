@@ -52,6 +52,7 @@ func main() {
 	}
 	defer shutdownTracing(log, traceShutdown)
 	metrics := observability.NewMetrics("live-worker")
+	readiness := newWorkerReadiness(cfg.Kafka.ConsumerMaxReadyLag)
 
 	needsRedis := roles["stats"] || roles["like-snapshot"] || roles["gift-consumer"] || roles["interaction-projection"] || roles["commerce-projection"] || roles["presence-access-projection"] || roles["room-identity-projection"]
 	needsPublisher := roles["stats"] || roles["gift-consumer"]
@@ -64,6 +65,7 @@ func main() {
 			os.Exit(1)
 		}
 		metrics.RegisterDBPool(name, store.Stats)
+		readiness.AddDependency(name, store)
 		return store
 	}
 	var identityDB, commerceDB, roomDB, archiveDB, queryDB *mysqlstore.Store
@@ -100,11 +102,13 @@ func main() {
 				log.Error("close redis", "error", closeErr)
 			}
 		}()
+		readiness.AddDependency("redis", redis)
 	}
 
 	var publisher *realtime.Centrifugo
 	if needsPublisher {
 		publisher = realtime.NewCentrifugo(cfg.Centrifugo.APIURL, cfg.Centrifugo.APIKey, metrics)
+		readiness.AddDependency("centrifugo", publisher)
 	}
 
 	kafkaCfg := mq.ClientConfig{
@@ -130,11 +134,6 @@ func main() {
 		}()
 	}
 
-	if roles["stats"] {
-		statsStore := stats.NewRedisStore(redis)
-		aggregator := stats.NewAggregator(log, statsStore, publisher, cfg.Engagement.StatsInterval, cfg.Engagement.ActiveRoomWindow, cfg.Engagement.ActiveRoomBatch, metrics)
-		run("stats-aggregator", aggregator.Run)
-	}
 	if roles["like-snapshot"] {
 		checkpoints := like.NewMySQLCheckpointStore(queryDB)
 		snapshotter := like.NewSnapshotter(log, redis, checkpoints, cfg.Engagement.LikeSnapshotInterval, cfg.Engagement.ActiveRoomWindow, cfg.Engagement.ActiveRoomBatch)
@@ -142,13 +141,14 @@ func main() {
 	}
 
 	var kafkaProducer *mq.Producer
-	if roles["outbox"] || roles["identity-outbox"] || roles["room-outbox"] || roles["gift-consumer"] || roles["danmaku-consumer"] || roles["identity-projection"] || roles["video-projection"] || roles["interaction-projection"] || roles["commerce-projection"] || roles["presence-access-projection"] || roles["room-identity-projection"] || roles["query-message-projection"] {
+	if roles["stats"] || roles["outbox"] || roles["identity-outbox"] || roles["room-outbox"] || roles["gift-consumer"] || roles["danmaku-consumer"] || roles["identity-projection"] || roles["video-projection"] || roles["interaction-projection"] || roles["commerce-projection"] || roles["presence-access-projection"] || roles["room-identity-projection"] || roles["query-message-projection"] {
 		kafkaProducer, err = mq.NewProducerWithConfig(kafkaCfg, log, metrics)
 		if err != nil {
 			log.Error("create kafka producer", "error", err)
 			os.Exit(1)
 		}
 		defer kafkaProducer.Close()
+		readiness.AddDependency("kafka", kafkaProducer)
 		if roles["outbox"] {
 			outboxRepo := outbox.NewRepository(commerceDB)
 			outboxPublisher := outbox.NewPublisher(log, outboxRepo, kafkaProducer, "worker-"+idgen.New(), cfg.Outbox.PollInterval, cfg.Outbox.BatchSize, cfg.Outbox.Lease, cfg.Outbox.ProduceTimeout, metrics)
@@ -166,6 +166,12 @@ func main() {
 		}
 	}
 	dlqWriter := mq.NewKafkaDeadLetterWriter(kafkaProducer)
+	if roles["stats"] {
+		statsStore := stats.NewRedisStore(redis)
+		aggregator := stats.NewAggregator(log, statsStore, publisher, cfg.Engagement.StatsInterval, cfg.Engagement.ActiveRoomWindow, cfg.Engagement.ActiveRoomBatch, metrics).
+			WithProjectionPublisher(stats.NewKafkaPublisher(kafkaProducer, cfg.Kafka.StatsTopic))
+		run("stats-aggregator", aggregator.Run)
+	}
 
 	var giftConsumer *mq.Consumer
 	if roles["gift-consumer"] {
@@ -175,6 +181,7 @@ func main() {
 			os.Exit(1)
 		}
 		giftConsumer.WithDeadLetterWriter(dlqWriter)
+		readiness.AddConsumer("gift-consumer", giftConsumer)
 		defer giftConsumer.Close()
 		dedup := eventdedup.NewStore(archiveDB)
 		giftHandler := gift.NewConsumerHandler(cfg.Kafka.GiftConsumerGroup, dedup, publisher, cfg.Kafka.ConsumerLease, redisstore.NewPresenceStore(redis, cfg.Engagement.ViewerTTL))
@@ -189,6 +196,7 @@ func main() {
 			os.Exit(1)
 		}
 		danmakuConsumer.WithDeadLetterWriter(dlqWriter)
+		readiness.AddConsumer("danmaku-consumer", danmakuConsumer)
 		defer danmakuConsumer.Close()
 		danmakuHandler := danmaku.NewPersistenceHandler(archiveDB, log)
 		run("danmaku-consumer", func(ctx context.Context) error { return danmakuConsumer.Run(ctx, danmakuHandler) })
@@ -203,7 +211,10 @@ func main() {
 		}
 		identityConsumer.WithDeadLetterWriter(dlqWriter)
 		defer identityConsumer.Close()
-		projectionHandler := identityprojection.NewHandler(cfg.Kafka.IdentityConsumerGroup, eventdedup.NewStore(archiveDB), identityclient.NewInternal(cfg.Identity.BaseURL, cfg.Auth.InternalToken), cfg.Kafka.ConsumerLease)
+		identityClient := identityclient.NewInternal(cfg.Identity.BaseURL, cfg.Auth.InternalToken)
+		readiness.AddDependency("identity", identityClient)
+		readiness.AddConsumer("identity-projection", identityConsumer)
+		projectionHandler := identityprojection.NewHandler(cfg.Kafka.IdentityConsumerGroup, eventdedup.NewStore(archiveDB), identityClient, cfg.Kafka.ConsumerLease)
 		run("identity-projection", func(ctx context.Context) error { return identityConsumer.Run(ctx, projectionHandler) })
 	}
 	if roles["video-projection"] {
@@ -213,6 +224,7 @@ func main() {
 			os.Exit(1)
 		}
 		consumer.WithDeadLetterWriter(dlqWriter)
+		readiness.AddConsumer("video-projection", consumer)
 		defer consumer.Close()
 		handler := videoprojection.NewHandler(cfg.Kafka.VideoIntegrationConsumerGroup, eventdedup.NewStore(archiveDB), queryDB, cfg.Kafka.ConsumerLease)
 		run("video-projection", func(ctx context.Context) error { return consumer.Run(ctx, handler) })
@@ -225,6 +237,7 @@ func main() {
 			os.Exit(1)
 		}
 		consumer.WithDeadLetterWriter(dlqWriter)
+		readiness.AddConsumer("interaction-projection", consumer)
 		defer consumer.Close()
 		handler := accessprojection.NewHandler(accessprojection.NamespaceInteraction, redis, projectionTopics, metrics)
 		run("interaction-projection", func(ctx context.Context) error { return consumer.Run(ctx, handler) })
@@ -236,6 +249,7 @@ func main() {
 			os.Exit(1)
 		}
 		consumer.WithDeadLetterWriter(dlqWriter)
+		readiness.AddConsumer("commerce-projection", consumer)
 		defer consumer.Close()
 		handler := accessprojection.NewHandler(accessprojection.NamespaceCommerce, redis, projectionTopics, metrics)
 		run("commerce-projection", func(ctx context.Context) error { return consumer.Run(ctx, handler) })
@@ -247,6 +261,7 @@ func main() {
 			os.Exit(1)
 		}
 		consumer.WithDeadLetterWriter(dlqWriter)
+		readiness.AddConsumer("presence-access-projection", consumer)
 		defer consumer.Close()
 		handler := accessprojection.NewHandler(accessprojection.NamespacePresence, redis, projectionTopics, metrics)
 		run("presence-access-projection", func(ctx context.Context) error { return consumer.Run(ctx, handler) })
@@ -258,24 +273,26 @@ func main() {
 			os.Exit(1)
 		}
 		consumer.WithDeadLetterWriter(dlqWriter)
+		readiness.AddConsumer("room-identity-projection", consumer)
 		defer consumer.Close()
 		handler := accessprojection.NewHandler(accessprojection.NamespaceRoom, redis, projectionTopics, metrics)
 		run("room-identity-projection", func(ctx context.Context) error { return consumer.Run(ctx, handler) })
 	}
 	if roles["query-message-projection"] {
-		topics := queryprojection.Topics{Identity: cfg.Kafka.IdentityDomainTopic, Danmaku: cfg.Kafka.DanmakuTopic, Gift: cfg.Kafka.GiftTopic}
-		consumer, consumerErr := mq.NewConsumerWithConfig(kafkaCfg, cfg.Kafka.QueryProjectionGroup, []string{topics.Identity, topics.Danmaku, topics.Gift}, log, metrics)
+		topics := queryprojection.Topics{Identity: cfg.Kafka.IdentityDomainTopic, Danmaku: cfg.Kafka.DanmakuTopic, Gift: cfg.Kafka.GiftTopic, Room: cfg.Kafka.RoomDomainTopic, Stats: cfg.Kafka.StatsTopic}
+		consumer, consumerErr := mq.NewConsumerWithConfig(kafkaCfg, cfg.Kafka.QueryProjectionGroup, []string{topics.Identity, topics.Danmaku, topics.Gift, topics.Room, topics.Stats}, log, metrics)
 		if consumerErr != nil {
 			log.Error("create query message projection consumer", "error", consumerErr)
 			os.Exit(1)
 		}
 		consumer.WithDeadLetterWriter(dlqWriter)
+		readiness.AddConsumer("query-message-projection", consumer)
 		defer consumer.Close()
 		handler := queryprojection.NewHandler(queryprojection.NewRepository(queryDB), topics)
 		run("query-message-projection", func(ctx context.Context) error { return consumer.Run(ctx, handler) })
 	}
 
-	metricsServer := newMetricsServer(cfg.Observability.WorkerMetricsAddr, metrics, cfg.Worker.Roles)
+	metricsServer := newMetricsServer(cfg.Observability.WorkerMetricsAddr, metrics, cfg.Worker.Roles, readiness)
 	serverErr := make(chan error, 1)
 	go func() {
 		log.Info("worker metrics server started", "addr", cfg.Observability.WorkerMetricsAddr)
@@ -316,18 +333,6 @@ func roleSet(roles []string) map[string]bool {
 		out[role] = true
 	}
 	return out
-}
-
-func newMetricsServer(addr string, metrics *observability.Metrics, roles []string) *http.Server {
-	mux := http.NewServeMux()
-	mux.Handle("GET /metrics", metrics.Handler())
-	health := func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"status":"ok","service":"live-worker","milestone":"M8","roles":"` + strings.Join(roles, ",") + `"}`))
-	}
-	mux.HandleFunc("GET /health", health)
-	mux.HandleFunc("GET /ready", health)
-	return &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 3 * time.Second, IdleTimeout: 30 * time.Second}
 }
 
 func shutdownTracing(log *slog.Logger, fn func(context.Context) error) {

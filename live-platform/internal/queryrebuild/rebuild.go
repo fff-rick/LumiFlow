@@ -15,16 +15,20 @@ type SourceDB interface {
 
 type RebuildCounts struct {
 	Users   int
+	Rooms   int
 	Danmaku int
 	Gifts   int
 }
 
-func Rebuild(ctx context.Context, identity, archive, commerce SourceDB, projector queryprojection.Projector, batch int) (RebuildCounts, error) {
+func Rebuild(ctx context.Context, identity, roomSource, archive, commerce SourceDB, projector queryprojection.Projector, batch int) (RebuildCounts, error) {
 	var counts RebuildCounts
 	if batch <= 0 {
 		return counts, errors.New("rebuild batch must be positive")
 	}
 	if err := rebuildUsers(ctx, identity, projector, batch, &counts); err != nil {
+		return counts, err
+	}
+	if err := rebuildRooms(ctx, roomSource, projector, batch, &counts); err != nil {
 		return counts, err
 	}
 	if err := rebuildDanmaku(ctx, archive, projector, batch, &counts); err != nil {
@@ -34,6 +38,53 @@ func Rebuild(ctx context.Context, identity, archive, commerce SourceDB, projecto
 		return counts, err
 	}
 	return counts, nil
+}
+
+func rebuildRooms(ctx context.Context, source SourceDB, projector queryprojection.Projector, batch int, counts *RebuildCounts) error {
+	for after := int64(0); ; {
+		rows, err := source.QueryContext(ctx, `
+SELECT r.id,r.anchor_id,r.title,r.status,r.started_at,r.ended_at,r.created_at,r.updated_at,
+       COALESCE((SELECT MAX(o.id) FROM outbox_events o WHERE o.aggregate_type='ROOM' AND o.aggregate_id=CAST(r.id AS CHAR)),0)
+FROM live_rooms r WHERE r.id>? ORDER BY r.id LIMIT ?`, after, batch)
+		if err != nil {
+			return fmt.Errorf("query room snapshot after %d: %w", after, err)
+		}
+		count, next, scanErr := scanRooms(ctx, rows, projector, after)
+		if scanErr != nil {
+			return scanErr
+		}
+		counts.Rooms += count
+		if count == 0 {
+			return nil
+		}
+		after = next
+	}
+}
+
+func scanRooms(ctx context.Context, rows *sql.Rows, projector queryprojection.Projector, after int64) (int, int64, error) {
+	defer func() { _ = rows.Close() }()
+	count, next := 0, after
+	for rows.Next() {
+		var value queryprojection.Room
+		var started, ended sql.NullTime
+		if err := rows.Scan(&value.ID, &value.AnchorID, &value.Title, &value.Status, &started, &ended, &value.CreatedAt, &value.ProjectedAt, &value.AggregateVersion); err != nil {
+			return count, next, fmt.Errorf("scan room snapshot: %w", err)
+		}
+		if value.ID <= next {
+			return count, next, errors.New("room snapshot cursor did not advance")
+		}
+		if started.Valid {
+			value.StartedAt = &started.Time
+		}
+		if ended.Valid {
+			value.EndedAt = &ended.Time
+		}
+		if err := projector.UpsertRoom(ctx, value); err != nil {
+			return count, next, fmt.Errorf("project room %d: %w", value.ID, err)
+		}
+		next, count = value.ID, count+1
+	}
+	return count, next, rows.Err()
 }
 
 func rebuildUsers(ctx context.Context, source SourceDB, projector queryprojection.Projector, batch int, counts *RebuildCounts) error {

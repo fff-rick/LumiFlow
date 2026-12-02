@@ -107,6 +107,8 @@ func NewProducerWithConfig(cfg ClientConfig, log *slog.Logger, metrics ...Metric
 
 func (p *Producer) Close() { p.client.Close() }
 
+func (p *Producer) Ping(ctx context.Context) error { return p.client.Ping(ctx) }
+
 func (p *Producer) ProduceSync(ctx context.Context, topic, key string, value []byte) error {
 	return p.produceSync(ctx, topic, key, value, true)
 }
@@ -219,6 +221,7 @@ type Consumer struct {
 	maxRetries      int
 	retryBackoff    time.Duration
 	retryMaxBackoff time.Duration
+	readiness       *consumerReadiness
 }
 
 const (
@@ -240,6 +243,7 @@ func NewConsumerWithConfig(cfg ClientConfig, group string, topics []string, log 
 	if err != nil {
 		return nil, err
 	}
+	readiness := newConsumerReadiness()
 	opts = append(opts,
 		kgo.ClientID("live-consumer-"+group),
 		kgo.ConsumerGroup(group),
@@ -249,6 +253,15 @@ func NewConsumerWithConfig(cfg ClientConfig, group string, topics []string, log 
 		kgo.RebalanceTimeout(5*time.Minute),
 		kgo.ConsumeStartOffset(kgo.NewOffset().AtStart()),
 		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()),
+		kgo.OnPartitionsAssigned(func(_ context.Context, _ *kgo.Client, partitions map[string][]int32) {
+			readiness.assigned(partitions)
+		}),
+		kgo.OnPartitionsRevoked(func(_ context.Context, _ *kgo.Client, partitions map[string][]int32) {
+			readiness.revoked(partitions)
+		}),
+		kgo.OnPartitionsLost(func(_ context.Context, _ *kgo.Client, partitions map[string][]int32) {
+			readiness.revoked(partitions)
+		}),
 	)
 	cl, err := kgo.NewClient(opts...)
 	if err != nil {
@@ -273,10 +286,18 @@ func NewConsumerWithConfig(cfg ClientConfig, group string, topics []string, log 
 	return &Consumer{
 		client: cl, log: log, group: group, metrics: m,
 		maxRetries: maxRetries, retryBackoff: retryBackoff, retryMaxBackoff: retryMaxBackoff,
+		readiness: readiness,
 	}, nil
 }
 
 func (c *Consumer) Close() { c.client.CloseAllowingRebalance() }
+
+func (c *Consumer) Readiness(ctx context.Context, maxLag int64) error {
+	if err := c.readiness.refresh(ctx, c.client); err != nil {
+		return err
+	}
+	return c.readiness.check(maxLag)
+}
 
 func (c *Consumer) WithDeadLetterWriter(writer DeadLetterWriter) *Consumer {
 	c.deadLetters = writer
@@ -355,10 +376,8 @@ func consumerRetryDelay(initial, maximum time.Duration, retry int) time.Duration
 }
 
 func (c *Consumer) Run(ctx context.Context, h Handler) error {
-	type tp struct {
-		topic     string
-		partition int32
-	}
+	// A canceled PollRecords also holds the rebalance barrier until explicitly released.
+	defer c.client.AllowRebalance()
 	for {
 		fetches := c.client.PollRecords(ctx, 100)
 		if ctx.Err() != nil {
@@ -367,11 +386,18 @@ func (c *Consumer) Run(ctx context.Context, h Handler) error {
 		if c.metrics != nil {
 			c.metrics.KafkaBuffered(c.group, "fetch", int64(c.client.BufferedFetchRecords()))
 		}
-		high := make(map[tp]int64)
+		high := make(map[topicPartition]int64)
 		fetches.EachPartition(func(p kgo.FetchTopicPartition) {
-			high[tp{p.Topic, p.Partition}] = p.HighWatermark
+			high[topicPartition{p.Topic, p.Partition}] = p.HighWatermark
+			var firstOffset *int64
+			if len(p.Records) > 0 {
+				offset := p.Records[0].Offset
+				firstOffset = &offset
+			}
+			c.readiness.observed(p.Topic, p.Partition, p.HighWatermark, firstOffset, p.Err)
 		})
 		for _, fe := range fetches.Errors() {
+			c.readiness.observed(fe.Topic, fe.Partition, 0, nil, fe.Err)
 			if c.log != nil {
 				c.log.WarnContext(ctx, "kafka fetch error", "group", c.group, "topic", fe.Topic, "partition", fe.Partition, "error", fe.Err)
 			}
@@ -415,9 +441,10 @@ func (c *Consumer) Run(ctx context.Context, h Handler) error {
 				}
 				return fmt.Errorf("commit group=%s topic=%s partition=%d offset=%d: %w", c.group, rec.Topic, rec.Partition, rec.Offset, err)
 			}
+			c.readiness.committed(rec.Topic, rec.Partition, rec.Offset+1)
 			if c.metrics != nil {
 				c.metrics.KafkaConsumed(c.group, rec.Topic, result)
-				lag := high[tp{rec.Topic, rec.Partition}] - (rec.Offset + 1)
+				lag := high[topicPartition{rec.Topic, rec.Partition}] - (rec.Offset + 1)
 				if lag < 0 {
 					lag = 0
 				}

@@ -21,6 +21,9 @@ type Store interface {
 type Publisher interface {
 	Publish(context.Context, string, any) error
 }
+type ProjectionPublisher interface {
+	PublishStats(context.Context, int64, Snapshot) error
+}
 type Metrics interface{ StatsBroadcasted(result string) }
 
 type Snapshot struct {
@@ -33,10 +36,18 @@ type Aggregator struct {
 	log          *slog.Logger
 	store        Store
 	publisher    Publisher
+	projections  ProjectionPublisher
 	metrics      Metrics
 	interval     time.Duration
 	activeWindow time.Duration
 	batch        int64
+	// shortcut: this seed set grows with rooms seen by one worker process; prune it if room churn becomes material.
+	projected map[int64]bool
+}
+
+func (a *Aggregator) WithProjectionPublisher(publisher ProjectionPublisher) *Aggregator {
+	a.projections = publisher
+	return a
 }
 
 func NewAggregator(log *slog.Logger, store Store, publisher Publisher, interval, activeWindow time.Duration, batch int64, metrics ...Metrics) *Aggregator {
@@ -44,7 +55,7 @@ func NewAggregator(log *slog.Logger, store Store, publisher Publisher, interval,
 	if len(metrics) > 0 {
 		m = metrics[0]
 	}
-	return &Aggregator{log: log, store: store, publisher: publisher, metrics: m, interval: interval, activeWindow: activeWindow, batch: batch}
+	return &Aggregator{log: log, store: store, publisher: publisher, metrics: m, interval: interval, activeWindow: activeWindow, batch: batch, projected: make(map[int64]bool)}
 }
 
 func (a *Aggregator) Run(ctx context.Context) error {
@@ -91,25 +102,41 @@ func (a *Aggregator) Tick(ctx context.Context) error {
 			continue
 		}
 		viewerChanged := !seen || previous != snap.ViewerCount
-		if delta == 0 && !viewerChanged {
+		broadcast := delta != 0 || viewerChanged
+		project := a.projections != nil && !a.projected[roomID]
+		if !broadcast && !project {
 			continue
 		}
-		wire := realtime.NewPriorityEvent(idgen.New(), "stats", roomID, "P4", snap)
-		if err := a.publisher.Publish(ctx, realtime.RoomStats(roomID), wire); err != nil {
-			if delta > 0 {
-				_ = a.store.RestoreLikeDelta(ctx, roomID, delta)
+		if broadcast {
+			wire := realtime.NewPriorityEvent(idgen.New(), "stats", roomID, "P4", snap)
+			if err := a.publisher.Publish(ctx, realtime.RoomStats(roomID), wire); err != nil {
+				if delta > 0 {
+					_ = a.store.RestoreLikeDelta(ctx, roomID, delta)
+				}
+				if a.metrics != nil {
+					a.metrics.StatsBroadcasted("failed")
+				}
+				a.log.ErrorContext(ctx, "publish room stats", "room_id", roomID, "error", err)
+				continue
 			}
 			if a.metrics != nil {
-				a.metrics.StatsBroadcasted("failed")
+				a.metrics.StatsBroadcasted("success")
 			}
-			a.log.ErrorContext(ctx, "publish room stats", "room_id", roomID, "error", err)
-			continue
 		}
-		if a.metrics != nil {
-			a.metrics.StatsBroadcasted("success")
+		if a.projections != nil {
+			if err := a.projections.PublishStats(ctx, roomID, snap); err != nil {
+				if delta > 0 {
+					_ = a.store.RestoreLikeDelta(ctx, roomID, delta)
+				}
+				a.log.ErrorContext(ctx, "publish room stats projection", "room_id", roomID, "error", err)
+				continue
+			}
+			a.projected[roomID] = true
 		}
-		if err := a.store.SetPublishedViewer(ctx, roomID, snap.ViewerCount, 2*a.activeWindow); err != nil {
-			a.log.ErrorContext(ctx, "store published viewer", "room_id", roomID, "error", err)
+		if broadcast {
+			if err := a.store.SetPublishedViewer(ctx, roomID, snap.ViewerCount, 2*a.activeWindow); err != nil {
+				a.log.ErrorContext(ctx, "store published viewer", "room_id", roomID, "error", err)
+			}
 		}
 	}
 	return nil

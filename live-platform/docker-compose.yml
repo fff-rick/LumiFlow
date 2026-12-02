@@ -74,6 +74,7 @@ x-app-env: &app-env
   KAFKA_BROKERS: "kafka:19092"
   KAFKA_DANMAKU_TOPIC: "live.danmaku.v1"
   KAFKA_GIFT_TOPIC: "live.gift.v1"
+  KAFKA_STATS_TOPIC: "live.stats.v1"
   KAFKA_IDENTITY_TOPIC: "integration.identity.v1"
   KAFKA_VIDEO_INTEGRATION_TOPIC: "integration.video.v1"
   KAFKA_ROOM_INTEGRATION_TOPIC: "integration.room.v1"
@@ -93,6 +94,7 @@ x-app-env: &app-env
   KAFKA_CONSUMER_MAX_RETRIES: "${KAFKA_CONSUMER_MAX_RETRIES:-6}"
   KAFKA_CONSUMER_RETRY_BACKOFF: "${KAFKA_CONSUMER_RETRY_BACKOFF:-1s}"
   KAFKA_CONSUMER_RETRY_MAX_BACKOFF: "${KAFKA_CONSUMER_RETRY_MAX_BACKOFF:-10s}"
+  KAFKA_CONSUMER_MAX_READY_LAG: "${KAFKA_CONSUMER_MAX_READY_LAG:-1000}"
   OUTBOX_POLL_INTERVAL: "100ms"
   OUTBOX_BATCH_SIZE: "100"
   OUTBOX_LEASE: "30s"
@@ -204,8 +206,10 @@ services:
       - |
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic live.danmaku.v1 --partitions 6 --replication-factor 1
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic live.gift.v1 --partitions 6 --replication-factor 1
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic live.stats.v1 --partitions 6 --replication-factor 1
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic live.danmaku.v1.dlq --partitions 6 --replication-factor 1
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic live.gift.v1.dlq --partitions 6 --replication-factor 1
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic live.stats.v1.dlq --partitions 6 --replication-factor 1
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic integration.room.v1 --partitions 6 --replication-factor 1
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic integration.room.v1.dlq --partitions 6 --replication-factor 1
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic live.identity.v1 --partitions 6 --replication-factor 1
@@ -216,8 +220,10 @@ services:
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic live.governance.v1.dlq --partitions 6 --replication-factor 1
         /opt/kafka/bin/kafka-configs.sh --bootstrap-server kafka:19092 --alter --entity-type topics --entity-name live.danmaku.v1 --add-config retention.ms=604800000
         /opt/kafka/bin/kafka-configs.sh --bootstrap-server kafka:19092 --alter --entity-type topics --entity-name live.gift.v1 --add-config retention.ms=604800000
+        /opt/kafka/bin/kafka-configs.sh --bootstrap-server kafka:19092 --alter --entity-type topics --entity-name live.stats.v1 --add-config retention.ms=604800000
         /opt/kafka/bin/kafka-configs.sh --bootstrap-server kafka:19092 --alter --entity-type topics --entity-name live.danmaku.v1.dlq --add-config retention.ms=2592000000
         /opt/kafka/bin/kafka-configs.sh --bootstrap-server kafka:19092 --alter --entity-type topics --entity-name live.gift.v1.dlq --add-config retention.ms=2592000000
+        /opt/kafka/bin/kafka-configs.sh --bootstrap-server kafka:19092 --alter --entity-type topics --entity-name live.stats.v1.dlq --add-config retention.ms=2592000000
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --list
 
   kafka-exporter:
@@ -426,7 +432,6 @@ services:
       QUERY_MYSQL_DSN: "live_query_audit:query-audit@tcp(mysql:3306)/query?parseTime=true&charset=utf8mb4"
     depends_on:
       live-migrate: {condition: service_completed_successfully}
-      redis: {condition: service_healthy}
       otel-collector: {condition: service_started}
 
   live-commerce:
@@ -508,6 +513,12 @@ services:
       ARCHIVE_MYSQL_DSN: "live_archive_app:archive-app@tcp(mysql:3306)/archive?parseTime=true&charset=utf8mb4"
       QUERY_WRITER_MYSQL_DSN: "live_query_app:query-app@tcp(mysql:3306)/query?parseTime=true&charset=utf8mb4"
     ports: ["${WORKER_HOST_PORT:-19090}:9090"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/ready"]
+      interval: 5s
+      timeout: 2s
+      retries: 12
+      start_period: 30s
     depends_on:
       live-migrate: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
@@ -538,6 +549,7 @@ services:
     command: ["live-query-projection-rebuild"]
     environment:
       IDENTITY_MYSQL_DSN: "live_identity_app:identity-app@tcp(mysql:3306)/identity?parseTime=true&charset=utf8mb4"
+      ROOM_MYSQL_DSN: "live_room_app:room-app@tcp(mysql:3306)/room?parseTime=true&charset=utf8mb4"
       ARCHIVE_MYSQL_DSN: "live_archive_app:archive-app@tcp(mysql:3306)/archive?parseTime=true&charset=utf8mb4"
       COMMERCE_MYSQL_DSN: "live_commerce_app:commerce-app@tcp(mysql:3306)/commerce?parseTime=true&charset=utf8mb4"
       QUERY_WRITER_MYSQL_DSN: "live_query_app:query-app@tcp(mysql:3306)/query?parseTime=true&charset=utf8mb4"

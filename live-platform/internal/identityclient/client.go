@@ -39,6 +39,22 @@ func NewSplit(identityBase, roomBase, token string) *Client {
 	}
 }
 
+func (c *Client) Ping(ctx context.Context) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.identityBase+"/health", nil)
+	if err != nil {
+		return err
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("identity health: %w", err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode/100 != 2 {
+		return fmt.Errorf("identity health status=%d", res.StatusCode)
+	}
+	return nil
+}
+
 func (c *Client) call(ctx context.Context, base, method, path string, out any) (err error) {
 	r, err := http.NewRequestWithContext(ctx, method, base+path, nil)
 	if err != nil {

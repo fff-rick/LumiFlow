@@ -61,3 +61,17 @@ func TestUserDecodesInternalStatus(t *testing.T) {
 		t.Fatalf("user=%+v", user)
 	}
 }
+
+func TestPingUsesIdentityHealthEndpoint(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/health" {
+			t.Fatalf("request=%s %s", r.Method, r.URL.Path)
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+
+	if err := NewInternal(server.URL, "service-secret").Ping(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}

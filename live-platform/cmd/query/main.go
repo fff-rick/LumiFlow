@@ -13,9 +13,9 @@ import (
 	"github.com/example/live-platform/internal/config"
 	"github.com/example/live-platform/internal/httpapi"
 	"github.com/example/live-platform/internal/observability"
+	"github.com/example/live-platform/internal/querymodel"
 	"github.com/example/live-platform/internal/stats"
 	"github.com/example/live-platform/internal/store/mysqlstore"
-	"github.com/example/live-platform/internal/store/redisstore"
 )
 
 func main() {
@@ -50,18 +50,10 @@ func main() {
 	defer func() { _ = db.Close() }()
 	metrics.RegisterDBPool("mysql", db.Stats)
 
-	redis, err := redisstore.Open(redisstore.Config{
-		URL: cfg.Redis.URL, Addr: cfg.Redis.Addr, Password: cfg.Redis.Password, DB: cfg.Redis.DB, ActiveRoomShards: cfg.Engagement.ActiveRoomShards,
-	})
-	if err != nil {
-		log.Error("open redis", "error", err)
-		os.Exit(1)
-	}
-	defer func() { _ = redis.Close() }()
-
+	repository := querymodel.NewRepository(db)
 	query := httpapi.NewQuery(httpapi.Deps{
-		Log: log, MySQL: db, History: db, Redis: redis, Metrics: metrics,
-		Stats: stats.NewService(stats.NewRedisStore(redis)),
+		Log: log, MySQL: db, History: db, Metrics: metrics, RoomReader: repository,
+		Stats: stats.NewService(repository),
 	})
 	srv := &http.Server{Addr: cfg.Query.HTTPAddr, Handler: query, ReadHeaderTimeout: 3 * time.Second, IdleTimeout: 60 * time.Second}
 	errCh := make(chan error, 1)

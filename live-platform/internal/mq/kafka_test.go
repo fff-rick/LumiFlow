@@ -82,3 +82,34 @@ func TestKafkaProduceErrorReason(t *testing.T) {
 		}
 	}
 }
+
+func TestConsumerReadinessTracksAssignmentAndCommittedLag(t *testing.T) {
+	readiness := newConsumerReadiness()
+	readiness.assigned(map[string][]int32{"events": {0}})
+
+	if err := readiness.check(10); err == nil || !strings.Contains(err.Error(), "unknown") {
+		t.Fatalf("unobserved partition should not be ready: %v", err)
+	}
+	first := int64(10)
+	readiness.observed("events", 0, 30, &first, nil)
+	if err := readiness.check(10); err == nil || !strings.Contains(err.Error(), "exceeds") {
+		t.Fatalf("lagging consumer should not be ready: %v", err)
+	}
+	readiness.committed("events", 0, 25)
+	if err := readiness.check(10); err != nil {
+		t.Fatalf("consumer should be ready after commit: %v", err)
+	}
+	readiness.revoked(map[string][]int32{"events": {0}})
+	if err := readiness.check(10); err == nil || !strings.Contains(err.Error(), "not joined") {
+		t.Fatalf("revoked consumer should not be ready: %v", err)
+	}
+}
+
+func TestConsumerReadinessRejectsFetchFailure(t *testing.T) {
+	readiness := newConsumerReadiness()
+	readiness.assigned(map[string][]int32{"events": {1}})
+	readiness.observed("events", 1, 0, nil, errors.New("broker unavailable"))
+	if err := readiness.check(100); err == nil || !strings.Contains(err.Error(), "fetch failed") {
+		t.Fatalf("fetch failure should block readiness: %v", err)
+	}
+}

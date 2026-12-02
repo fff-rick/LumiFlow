@@ -133,6 +133,8 @@ services:
     volumes:
       - ../FluxFeed/apps/api/configs/config.docker.yaml:/app/configs/config.yaml:ro
     depends_on:
+      # Both processes seed RBAC on startup; serialize the fused dev stack.
+      fluxfeed-api: {condition: service_healthy}
       fluxfeed-mysql: {condition: service_healthy}
       fluxfeed-redis: {condition: service_healthy}
       fluxfeed-kafka-init: {condition: service_completed_successfully}

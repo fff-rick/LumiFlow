@@ -59,6 +59,7 @@ type Server struct {
 	cfTokens           *cftoken.Issuer
 	cfSubTTL           time.Duration
 	rooms              RoomAPI
+	roomReader         RoomReader
 	media              MediaAPI
 	danmaku            *danmaku.Service
 	likes              *like.Service
@@ -83,6 +84,7 @@ type Deps struct {
 	CFTokens           *cftoken.Issuer
 	CFSubTTL           time.Duration
 	Rooms              RoomAPI
+	RoomReader         RoomReader
 	Media              MediaAPI
 	Danmaku            *danmaku.Service
 	Likes              *like.Service
@@ -92,10 +94,13 @@ type Deps struct {
 type UserReader interface {
 	User(context.Context, int64) (auth.User, error)
 }
-type RoomAPI interface {
-	Create(context.Context, int64, string) (room.Room, error)
+type RoomReader interface {
 	Get(context.Context, int64) (room.Room, error)
 	List(context.Context, room.Status, int) ([]room.Room, error)
+}
+type RoomAPI interface {
+	RoomReader
+	Create(context.Context, int64, string) (room.Room, error)
 	Start(context.Context, int64, int64) (room.Room, error)
 	Stop(context.Context, int64, int64) (room.Room, error)
 	Join(context.Context, int64, int64) (room.Room, error)
@@ -157,7 +162,7 @@ func NewPresence(d Deps) http.Handler {
 }
 
 func newControlServer(d Deps) *Server {
-	s := &Server{log: d.Log, mysql: d.MySQL, redis: d.Redis, centrifugo: d.Centrifugo, governance: d.Governance, metrics: d.Metrics, auth: d.Auth, appTokens: d.AppTokens, internalToken: d.InternalToken, mediaCallbackToken: d.MediaCallbackToken, cfTokens: d.CFTokens, cfSubTTL: d.CFSubTTL, rooms: d.Rooms, media: d.Media, stats: d.Stats, mux: http.NewServeMux()}
+	s := &Server{log: d.Log, mysql: d.MySQL, redis: d.Redis, centrifugo: d.Centrifugo, governance: d.Governance, metrics: d.Metrics, auth: d.Auth, appTokens: d.AppTokens, internalToken: d.InternalToken, mediaCallbackToken: d.MediaCallbackToken, cfTokens: d.CFTokens, cfSubTTL: d.CFSubTTL, rooms: d.Rooms, roomReader: d.Rooms, media: d.Media, stats: d.Stats, mux: http.NewServeMux()}
 	if s.governance == nil {
 		if governance, ok := d.Redis.(GovernanceStore); ok {
 			s.governance = governance
@@ -326,16 +331,16 @@ func (s *Server) requireInternal(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// NewQuery owns the read routes that previously forced live-api to connect to
-// MySQL and Redis. P2 replaces these transitional source-table reads with a
-// dedicated read model and read-only credentials.
+// NewQuery serves Query-owned projections without source-schema or Redis dependencies.
 func NewQuery(d Deps) http.Handler {
-	s := &Server{log: d.Log, mysql: d.MySQL, history: d.History, redis: d.Redis, metrics: d.Metrics, stats: d.Stats, mux: http.NewServeMux()}
+	s := &Server{log: d.Log, mysql: d.MySQL, history: d.History, metrics: d.Metrics, roomReader: d.RoomReader, stats: d.Stats, mux: http.NewServeMux()}
 	s.mux.HandleFunc("GET /health", s.health)
 	s.mux.HandleFunc("GET /ready", s.ready)
 	if s.metrics != nil {
 		s.mux.Handle("GET /metrics", s.metrics.Handler())
 	}
+	s.mux.HandleFunc("GET /api/v1/rooms", s.listRooms)
+	s.mux.HandleFunc("GET /api/v1/rooms/{room_id}", s.getRoom)
 	s.mux.HandleFunc("GET /api/v1/rooms/{room_id}/messages", s.roomMessages)
 	s.mux.HandleFunc("GET /api/v1/rooms/{room_id}/stats", s.roomStats)
 	return s.handler("live-query")
@@ -578,7 +583,7 @@ func (s *Server) listRooms(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = v
 	}
-	items, err := s.rooms.List(r.Context(), status, limit)
+	items, err := s.roomReader.List(r.Context(), status, limit)
 	if err != nil {
 		if errors.Is(err, room.ErrInvalidInput) {
 			writeError(w, http.StatusBadRequest, "INVALID_ROOM_FILTER", err.Error())
@@ -630,7 +635,7 @@ func (s *Server) getRoom(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	v, err := s.rooms.Get(r.Context(), roomID)
+	v, err := s.roomReader.Get(r.Context(), roomID)
 	if err != nil {
 		handleRoomError(w, err)
 		return
@@ -955,7 +960,7 @@ func (s *Server) roomStats(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, err := s.rooms.Get(r.Context(), roomID); err != nil {
+	if _, err := s.roomReader.Get(r.Context(), roomID); err != nil {
 		handleRoomError(w, err)
 		return
 	}
