@@ -1,16 +1,25 @@
 name: Live platform CI
 
 on:
+  workflow_dispatch:
   pull_request:
     branches: [main]
     paths:
       - "live-platform/**"
-      - ".github/workflows/live-platform-ci.yml"
+      - "*"
+      - ".github/**"
+      - "scripts/ci/**"
+      - "acceptance/**"
+      - "docs/**"
   push:
     branches: [main]
     paths:
       - "live-platform/**"
-      - ".github/workflows/live-platform-ci.yml"
+      - "*"
+      - ".github/**"
+      - "scripts/ci/**"
+      - "acceptance/**"
+      - "docs/**"
 
 concurrency:
   group: live-platform-${{ github.workflow }}-${{ github.ref }}
@@ -23,6 +32,7 @@ jobs:
   quality-gate:
     name: Quality gate
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: live-platform

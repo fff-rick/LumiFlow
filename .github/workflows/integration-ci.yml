@@ -1,0 +1,68 @@
+name: G02 and P6 regression
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "live-platform/**"
+      - "FluxFeed/**"
+      - "frontend/next-app/**"
+      - "*"
+      - ".github/**"
+      - "scripts/ci/**"
+      - "acceptance/**"
+      - "docs/**"
+  push:
+    branches: [main]
+    paths:
+      - "live-platform/**"
+      - "FluxFeed/**"
+      - "frontend/next-app/**"
+      - "*"
+      - ".github/**"
+      - "scripts/ci/**"
+      - "acceptance/**"
+      - "docs/**"
+
+concurrency:
+  group: regression-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    name: G02 and P6 real dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      G02_MYSQL_PORT: "13365"
+      G02_REDIS_PORT: "16385"
+      G02_KAFKA_PORT: "19096"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: FluxFeed/apps/api/go.mod
+          cache-dependency-path: |
+            FluxFeed/apps/api/go.sum
+            live-platform/go.sum
+      - name: Test execution guard
+        run: python3 -m unittest discover -s scripts/ci -p '*_test.py'
+      - name: Run isolated regressions and verify required cases
+        run: bash scripts/ci/regression.sh
+      - name: Cleanup fallback after cancellation
+        if: always()
+        run: |
+          docker compose --env-file /dev/null -p lumiflow-g11-ci \
+            -f acceptance/g02/compose.yaml down --volumes --remove-orphans
+      - name: Preserve test events and dependency fault logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: g11-regression-${{ github.run_id }}-${{ github.run_attempt }}
+          path: acceptance/g11/reports/
+          if-no-files-found: error
+          retention-days: 14

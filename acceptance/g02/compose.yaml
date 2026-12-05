@@ -7,7 +7,8 @@ services:
       MYSQL_DATABASE: fluxfeed_g02
     ports: ["127.0.0.1:${G02_MYSQL_PORT:-13362}:3306"]
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      # The entrypoint's temporary socket-only server must not satisfy readiness.
+      test: ["CMD", "mysql", "--protocol=TCP", "-h", "127.0.0.1", "-uroot", "-D", "fluxfeed_g02", "-e", "SELECT 1"]
       interval: 2s
       timeout: 2s
       retries: 60
