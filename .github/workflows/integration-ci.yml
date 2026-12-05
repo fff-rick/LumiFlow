@@ -55,9 +55,7 @@ jobs:
         run: bash scripts/ci/regression.sh
       - name: Cleanup fallback after cancellation
         if: always()
-        run: |
-          docker compose --env-file /dev/null -p lumiflow-g11-ci \
-            -f acceptance/g02/compose.yaml down --volumes --remove-orphans
+        run: bash scripts/ci/cleanup.sh
       - name: Preserve test events and dependency fault logs
         if: always()
         uses: actions/upload-artifact@v4

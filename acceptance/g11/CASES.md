@@ -1,6 +1,6 @@
 # G11 门禁自动化测试案例
 
-新增测试直接由根级集成工作流的 `unittest discover` 执行，共 19 个测试方法（原有 3 个，新增 16 个），参数化子场景不另计数量。执行命令：
+新增测试直接由根级集成工作流的 `unittest discover` 执行，共 21 个测试方法（原有 3 个，新增 18 个），参数化子场景不另计数量。执行命令：
 
 ```bash
 python3 -m unittest discover -s scripts/ci -p '*_test.py' -v
@@ -20,7 +20,7 @@ python3 -m unittest discover -s scripts/ci -p '*_test.py' -v
 | E06 | `test_cli_rejects_empty_malformed_and_truncated_files` | 空文件、非法 JSON、尾部截断、未结束测试，CLI 非零退出且不输出 PASS |
 | E07 | `test_cli_requires_positive_count_and_manifest` | 0/负轮次、空必跑清单，CLI 非零退出；覆盖本轮新发现的两个假通过缺口 |
 
-## 回归脚本：9 个方法
+## 回归脚本及兜底清理：11 个方法
 
 入口：[regression_test.py](../../scripts/ci/regression_test.py)。每个测试复制真实 `regression.sh` 和校验器到带空格路径的临时 checkout；[命令替身](../../scripts/ci/fixtures/command.py)只模拟 go/docker/git，输出固定[测试事件](../../scripts/ci/fixtures/events.json)，不会调用真实 Docker 或读取私有凭据。其他 shell 工具及 Python 校验程序真实执行。
 
@@ -35,6 +35,8 @@ python3 -m unittest discover -s scripts/ci -p '*_test.py' -v
 | S07 | `test_cleanup_failure_fails_an_otherwise_successful_run` | 测试全通过但 down 失败；最终非零退出，保留清理错误日志 |
 | S08 | `test_sigterm_collects_logs_and_cleans` | 等待 fake Go 运行后向脚本进程组发 SIGTERM；退出 143，采集日志并执行 down |
 | S09 | `test_new_run_does_not_overwrite_failed_evidence` | 失败后成功复跑；生成两个目录，前轮文件内容逐字节不变 |
+| S10 | `test_fallback_collects_evidence_before_removing_resources` | 模拟原 shell 没有执行 trap，真实执行 cleanup.sh；先采集 ps/logs 再 down，保留原轮次日志 |
+| S11 | `test_fallback_cleanup_failure_is_blocking_and_keeps_evidence` | 兜底 down 失败；非零退出且采集到的状态、依赖和清理日志保留 |
 
 S01～S08 同时核对命令末尾顺序为 ps → logs → down，down 包含 `--volumes --remove-orphans`，Compose 始终指定 `/dev/null` 环境文件与专用项目。替身验证的是脚本编排；真实服务和实际资源清理仍由 G02/P6 集成回归及 CI 验收确认。
 
