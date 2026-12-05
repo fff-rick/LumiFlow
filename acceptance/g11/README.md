@@ -40,4 +40,4 @@ MySQL 健康检查通过 TCP 对 `fluxfeed_g02` 执行 `SELECT 1`，避免初始
 
 ## 本轮结果
 
-验证记录见 [2026-12-05 复验报告](VALIDATION-20261205.md)。CI 原始日志及 artifact 以本轮独立 PR 的 Checks 为准。
+验证记录见 [2026-12-05 复验报告](VALIDATION-20261205.md)。CI 原始日志及 artifact 见独立 [PR #22](https://github.com/fff-rick/LumiFlow/pull/22) 的 Checks。

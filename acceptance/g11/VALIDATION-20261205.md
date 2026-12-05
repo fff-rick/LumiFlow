@@ -2,6 +2,8 @@
 
 基线：`main@df538c78dc4107084f25cf76867b5306ae4a927b`（PR #21 已合并）。候选分支：`feat/g11-ci-regression`；独立工作区：`/home/xin/work/LumiFlow-g11`。本地验证使用该基线加本轮提交差异，GitHub 干净 runner 的准确源码 SHA 保存在回归 artifact 的 `source-sha.txt`。
 
+实现提交：[5d777d6](https://github.com/fff-rick/LumiFlow/commit/5d777d680373b75dc265d1c9c98fb9da8a0a4e0f)；独立 [PR #22](https://github.com/fff-rick/LumiFlow/pull/22)。GitHub 干净 runner 的最终结果以该 PR 最新 Checks 为准。
+
 ## 已完成的本地验证
 
 | 检查 | 结果 |
