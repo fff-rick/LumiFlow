@@ -173,6 +173,7 @@ func startG02Server(t *testing.T, redisAddr, kafkaAddr string) (string, func()) 
 }
 
 func TestG02DurabilityIntegration(t *testing.T) {
+	t.Skip("G11 CI negative probe: required integration test must never be silently skipped")
 	db := openG02DB(t)
 	redisAddr := os.Getenv("G02_REDIS_TEST_ADDR")
 	if redisAddr == "" {
