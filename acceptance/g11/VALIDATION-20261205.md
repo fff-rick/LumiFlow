@@ -38,3 +38,19 @@
 本轮结束后只清理专用 `lumiflow-g11-ci` 容器、网络和数据卷，未操作融合数据。原工作区继续保留 `README.md` 修改、未跟踪 `.codegraph/` 及 stash `5f6da3c7ca5502955acc1597ec7299bf4a053d1b`。私有根 `.env` 未复制、提交或打印。
 
 G11 总体保持**实施中**，本轮仅交付基础检查及已有 G02/P6 回归自动化。未重跑 k6 容量测量、完整浏览器/推流/生产切换验收，未修改分支保护规则；G06、G03、G10 后续独立交付。
+
+
+## 正式测试补充与反向验收
+
+新增正式测试提交 `7c8d360`；取消日志修复提交 `6e6680e`。现有 3 个测试方法扩展为 **21 个（新增 18 个）**：事件校验 7 个、回归/兜底清理 11 个、工作流配置 3 个，包含 15 组路径样例。全部通过，完整步骤、预期和入口见 [CASES.md](CASES.md)。脚本测试只在临时 checkout 中运行真实 shell/Python 与命令替身，不启动真实 Docker，不替代 G02/P6 业务回归。
+
+新增 E07 首次执行实际报出两个失败：空日志在运行轮次为 0 或必跑清单为空时被接受。校验器现在要求正轮次及非空清单；修复前后的日志保存在 `reports/formal-tests/`。
+
+| 验收 | 实际结果 | 证据 |
+| --- | --- | --- |
+| C01：真实必跑测试 Skip | 临时 PR #23 注入 t.Skip；G02 18 pass / 1 skip，Go 各包 pass，但回归工作流正确失败；P6 120 pass；失败 artifact、清理均成功 | [run 47498626181 / attempt 1](https://github.com/fff-rick/LumiFlow/actions/runs/47498626181/attempts/1)，artifact `g11-regression-47498626181-1` |
+| C02：修复前普通取消 | 工作流 cancelled，fallback 清理和上传成功，但原 shell trap 未执行完成，artifact 缺少状态/依赖/清理文件，验收发现缺口 | [同 run / attempt 2](https://github.com/fff-rick/LumiFlow/actions/runs/47498626181/attempts/2)，artifact `g11-regression-47498626181-2` |
+| C02：修复后普通取消 | 独立 cleanup.sh 在 always 步骤中先采集状态/依赖日志再删除资源；artifact 包含三个运行容器状态、102,120 字节依赖日志和移除记录；清理及上传步骤 success | [run 47499257233](https://github.com/fff-rick/LumiFlow/actions/runs/47499257233)，artifact `g11-regression-47499257233-1` |
+| C03：真实单路径 PR | 15 组配置样例已自动检查；实际 GitHub 单路径 PR 触发仍待工作流进入 main 后执行，当前 PR 携带 .github 修改会使所有工作流触发 | 不将配置检查或临时 PR #23 的全触发当作单路径验收通过 |
+
+上述 GitHub 原始 artifact、jobs JSON、工作流日志和核对结果均已下载至本地被忽略的 `reports/probe-*/`。临时 PR #23 仅用于故障注入，验后关闭、删除临时分支及工作区；正式 PR #22 的交付分支不包含 t.Skip 注入。最终正常结果以 PR #22 最新四项 Checks 为准。
