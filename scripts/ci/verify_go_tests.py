@@ -6,6 +6,8 @@ import sys
 
 
 def verify(events, required, count):
+    if count < 1 or not required:
+        raise ValueError("a positive run count and a nonempty required-test manifest are required")
     runs = collections.Counter()
     passes = collections.Counter()
     for event in events:

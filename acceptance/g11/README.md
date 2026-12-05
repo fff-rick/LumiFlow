@@ -40,4 +40,6 @@ MySQL 健康检查通过 TCP 对 `fluxfeed_g02` 执行 `SELECT 1`，避免初始
 
 ## 本轮结果
 
+正式测试案例及自动化入口见 [CASES.md](CASES.md)。19 个 Python 测试方法覆盖事件校验、真实 shell 脚本的失败编排、信号清理、日志保留及 15 组路径样例，不依赖真实容器，也不替代后续 G02/P6 真实依赖回归。
+
 验证记录见 [2026-12-05 复验报告](VALIDATION-20261205.md)。CI 原始日志及 artifact 见独立 [PR #22](https://github.com/fff-rick/LumiFlow/pull/22) 的 Checks。
