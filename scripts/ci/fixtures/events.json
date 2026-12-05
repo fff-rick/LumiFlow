@@ -1,0 +1,32 @@
+{
+  "g02": [
+    "FluxFeed/internal/application/interaction:TestActionCommitBeforeCache",
+    "FluxFeed/internal/infra/cache:TestGetStatsIgnoresLegacyCountersOnJSONMiss",
+    "FluxFeed/internal/infra/cache:TestInvalidateVideoStatClearsL1EvenWhenRedisFails",
+    "FluxFeed/internal/interfaces/http/router:TestG02DurabilityIntegration",
+    "FluxFeed/internal/interfaces/http/router:TestG02DurabilityIntegration/like",
+    "FluxFeed/internal/interfaces/http/router:TestG02DurabilityIntegration/favorite",
+    "FluxFeed/internal/interfaces/http/router:TestG02DurabilityIntegration/transaction_rollback",
+    "FluxFeed/internal/interfaces/http/router:TestG02DurabilityIntegration/Kafka_unavailable",
+    "FluxFeed/internal/interfaces/http/router:TestG02DurabilityIntegration/Redis_unavailable",
+    "FluxFeed/internal/interfaces/http/router:TestG02DurabilityIntegration/Redis_and_Kafka_unavailable",
+    "FluxFeed/internal/interfaces/http/router:TestG02ActionRepositoryIntegration",
+    "FluxFeed/internal/interfaces/http/router:TestG02ActionRepositoryIntegration/cold_cross-video_inserts",
+    "FluxFeed/internal/interfaces/http/router:TestG02ActionRepositoryIntegration/bound_parameters_survive_SQL_quoting",
+    "FluxFeed/internal/interfaces/http/router:TestG02ActionRepositoryIntegration/noop_avoids_stat_write_lock_and_permits_shared_video_guard",
+    "FluxFeed/internal/interfaces/http/router:TestG02ActionRepositoryIntegration/visibility_writer_waits_for_interaction_commit",
+    "FluxFeed/internal/interfaces/http/router:TestG02ActionRepositoryIntegration/retry_emits_postcommit_effects_once",
+    "FluxFeed/internal/interfaces/http/router:TestG02ActionRepositoryIntegration/notification_duplicate_preserves_existing_content_and_read_state",
+    "FluxFeed/internal/interfaces/http/router:TestG02ActionRepositoryIntegration/retry_rollback_and_success",
+    "FluxFeed/internal/interfaces/http/router:TestG02ActionRepositoryIntegration/retry_exhausted",
+    "FluxFeed/internal/interfaces/http/router:TestG02ActionRepositoryIntegration/cancel_retry_wait",
+    "FluxFeed/internal/interfaces/http/router:TestG02ActionRepositoryIntegration/deadline_during_failed_transaction",
+    "FluxFeed/internal/interfaces/http/router:TestG02ActionRepositoryIntegration/lock_timeout_is_not_retried",
+    "FluxFeed/internal/interfaces/http/router:TestG02ActionRepositoryIntegration/ambiguous_network_failure_is_not_retried"
+  ],
+  "p6": [
+    "github.com/example/live-platform/internal/queryprojection:TestQueryProjectionsWithRealMySQL",
+    "github.com/example/live-platform/internal/mq:TestConsumerReadinessWithRealIdleKafka",
+    "github.com/example/live-platform/internal/stats:TestAggregatorRetriesProjectionFailureWithoutLosingDelta"
+  ]
+}

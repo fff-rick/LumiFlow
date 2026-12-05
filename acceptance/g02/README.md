@@ -24,6 +24,8 @@ FluxFeed 的 MySQL 连接固定 utf8mb4，并启用驱动的 `interpolateParams=
 
 ## 复验
 
+根级 GitHub Actions 已将本节的五个测试入口接入 [G11 自动化](../g11/README.md)，显式核验真实用例与故障子场景没有跳过，保留日志并自动清理专用依赖。下方手工脚本仍保留依赖便于检查。专用 Compose 的 MySQL 健康检查使用 TCP 查询测试库，避免初始化临时 socket 服务导致提前就绪。
+
 需要 Docker Compose 和 Go（含 race 编译工具链）。在仓库根目录运行：
 
 ```bash
