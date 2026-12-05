@@ -16,7 +16,7 @@ class RegressionScriptTest(unittest.TestCase):
         self.root = Path(temporary.name)
         source = Path(__file__).parent
         (self.root / "scripts/ci").mkdir(parents=True)
-        for name in ["regression.sh", "verify_go_tests.py"]:
+        for name in ["regression.sh", "verify_go_tests.py", "cleanup.sh"]:
             shutil.copyfile(source / name, self.root / "scripts/ci" / name)
         for directory in ["FluxFeed/apps/api", "live-platform", "acceptance/g02", "bin"]:
             (self.root / directory).mkdir(parents=True)
@@ -138,3 +138,27 @@ class RegressionScriptTest(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertEqual(len(list(first.parent.glob("run-*"))), 2)
         self.assertEqual(saved, {path.name: path.read_bytes() for path in first.iterdir()})
+
+    def run_fallback(self, scenario):
+        existing = self.root / "acceptance/g11/reports/run-interrupted"
+        existing.mkdir(parents=True)
+        (existing / "g02.jsonl").write_text("incomplete evidence must survive")
+        result = subprocess.run(
+            ["bash", "scripts/ci/cleanup.sh"], cwd=self.root,
+            env={**self.env, "FAKE_SCENARIO": scenario},
+            capture_output=True, text=True, timeout=5)
+        self.assertEqual([row["command"] for row in self.commands()], ["ps", "logs", "down"])
+        self.assertEqual(self.commands()[-1]["args"][-3:], ["down", "--volumes", "--remove-orphans"])
+        fallback = existing.parent / "fallback"
+        for name in ["compose-ps.txt", "dependencies.log", "cleanup.log"]:
+            self.assertTrue((fallback / name).read_text().strip())
+        self.assertEqual((existing / "g02.jsonl").read_text(), "incomplete evidence must survive")
+        return result
+
+    def test_fallback_collects_evidence_before_removing_resources(self):
+        result = self.run_fallback("success")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_fallback_cleanup_failure_is_blocking_and_keeps_evidence(self):
+        result = self.run_fallback("cleanup_failure")
+        self.assertNotEqual(result.returncode, 0)

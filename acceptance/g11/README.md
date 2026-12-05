@@ -34,12 +34,12 @@ MySQL 健康检查通过 TCP 对 `fluxfeed_g02` 执行 `SELECT 1`，避免初始
 - P6 对 queryprojection、stats、mq 运行 `-race -count=3 -timeout=90s`。必须看到真实 MySQL 投影、真实空闲 Kafka/积压恢复以及统计发布失败重试各通过三次。
 - `go test -json` 事件校验器按包名和测试名计数，拒绝缺失、跳过、失败、未完成或轮次不足；任一子测试跳过也失败。Go 命令自身的非零退出码同样保留。即使 G02 失败，仍继续收集 P6 结果，最终非零退出。
 - 每次验收在被忽略的 `acceptance/g11/reports/run-*` 新建目录：源码 SHA、G02/P6 JSONL、stderr、必跑校验结果、依赖启动/故障日志、容器状态及清理日志。CI 无论成功失败均上传，保留 14 天，不上传环境文件。
-- EXIT/INT/TERM 时先保存日志，再 `down --volumes --remove-orphans`；CI 的 `always()` 步骤额外清理，清理失败也会阻断。仅清理 `lumiflow-g11-ci` 的专用测试资源。
+- EXIT/INT/TERM 时先保存日志，再 `down --volumes --remove-orphans`；CI 的 `always()` 步骤运行独立 cleanup.sh，在 `reports/fallback/` 补采状态和依赖日志后再清理，覆盖原 shell trap 来不及执行的取消情形；清理失败也会阻断。仅清理 `lumiflow-g11-ci` 的专用测试资源。
 
 本轮不重复 k6 容量测量，也不将 P6 单元/集成测试等同于完整融合 Compose 的推流、Redis 暂停、Worker 重启或投影重建业务验收。此前业务证据见 [P6 验收](../../live-platform/doc/operations/p6-query-worker-acceptance.md)；G02 容量与生产切换限制见 [G02 报告](../g02/LOAD-REPORT.md)。
 
 ## 本轮结果
 
-正式测试案例及自动化入口见 [CASES.md](CASES.md)。19 个 Python 测试方法覆盖事件校验、真实 shell 脚本的失败编排、信号清理、日志保留及 15 组路径样例，不依赖真实容器，也不替代后续 G02/P6 真实依赖回归。
+正式测试案例及自动化入口见 [CASES.md](CASES.md)。21 个 Python 测试方法覆盖事件校验、真实 shell 脚本的失败编排、信号清理、日志保留及 15 组路径样例，不依赖真实容器，也不替代后续 G02/P6 真实依赖回归。
 
 验证记录见 [2026-12-05 复验报告](VALIDATION-20261205.md)。CI 原始日志及 artifact 见独立 [PR #22](https://github.com/fff-rick/LumiFlow/pull/22) 的 Checks。

@@ -65,4 +65,4 @@ class WorkflowTest(unittest.TestCase):
             self.assertIn("if: always()", block)
         self.assertIn("path: acceptance/g11/reports/", text)
         self.assertIn("if-no-files-found: error", text)
-        self.assertIn("down --volumes --remove-orphans", text)
+        self.assertIn("run: bash scripts/ci/cleanup.sh", text)
