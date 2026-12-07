@@ -51,3 +51,5 @@
 - 视频路由由 FluxFeed 原生实现：发布和修改审核状态可返回 `202 Accepted`，错误体为 FluxFeed 的 `{ "error": "..." }`；客户端不得依赖旧 `live-video` 的状态码或错误码。
 
 响应示例与业务错误码以 `internal/httpapi/server.go` 及其测试为实现基线；每次改变该文件的外部响应前，必须同步修改本契约并新增对应测试。
+
+<!-- G11 C03 contract path probe; test only, never merge. -->
