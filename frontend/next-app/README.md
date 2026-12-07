@@ -63,3 +63,5 @@ Next.js 与 `eslint-config-next` 固定为 `16.4.6`，正式及测试配置保�
 主播临时断流后可以直接在 OBS 中重新开始推流；每次断流会形成独立录像片段。确认不再重连时，点击直播间里的「结束直播」，再停止 OBS 推流。本地融合环境可运行 `make -C live-platform smoke-srs-media`，自动验证 RTMP 推流、SRS 状态回调、WHEP 协商、720p/360p HLS、S3 归档回放和停播闭环。
 
 跨设备测试时，启动前先设置 `SRS_CANDIDATE=<宿主机局域网 IP>`，同时将 `MEDIA_RTMP_SERVER_URL`、`MEDIA_WHEP_BASE_URL`、`MEDIA_HLS_BASE_URL` 和 `MEDIA_RECORDING_ARCHIVE_BASE_URL` 配成客户端可访问地址。HLS 与录像基地址都可以配置为对应 CDN 域名。HTTPS 页面必须通过 HTTPS 反向代理暴露 WHEP、HLS 与录像文件，避免浏览器拦截混合内容。
+
+<!-- G11 C03 frontend path probe; test only, never merge. -->
