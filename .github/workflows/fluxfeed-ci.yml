@@ -1,0 +1,50 @@
+name: FluxFeed CI
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "FluxFeed/**"
+      - "*"
+      - ".github/**"
+      - "scripts/ci/**"
+      - "acceptance/**"
+      - "docs/**"
+  push:
+    branches: [main]
+    paths:
+      - "FluxFeed/**"
+      - "*"
+      - ".github/**"
+      - "scripts/ci/**"
+      - "acceptance/**"
+      - "docs/**"
+
+concurrency:
+  group: fluxfeed-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  quality-gate:
+    name: FluxFeed quality gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: FluxFeed/apps/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: FluxFeed/apps/api/go.mod
+          cache-dependency-path: FluxFeed/apps/api/go.sum
+      - name: Test
+        run: go test -race -count=1 ./...
+      - name: Vet
+        run: go vet ./...
+      - name: Build API and Worker
+        run: go build ./cmd/feed ./cmd/worker
