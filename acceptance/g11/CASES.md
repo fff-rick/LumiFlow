@@ -56,6 +56,6 @@ S01～S08 同时核对命令末尾顺序为 ps → logs → down，down 包含 `
 | --- | --- | --- | --- |
 | C01 | 临时草稿 PR 在 `TestG02DurabilityIntegration` 注入 t.Skip，其他逻辑保持候选实现 | Go 成功但回归工作流失败；P6 仍完成三轮；失败 artifact 可下载且包含 skip、依赖日志和清理日志 | 已通过：[PR #23 第一次运行](https://github.com/fff-rick/LumiFlow/actions/runs/47498626181/attempts/1)；临时 PR 不合并，验后关闭并删除分支 |
 | C02 | 对上述回归单独重新运行，进入集成步骤后普通取消 | 工作流为 cancelled；清理 fallback 成功，artifact 上传成功；核对实际日志，不以配置存在推断成功 | 修复后已通过：[取消验收](https://github.com/fff-rick/LumiFlow/actions/runs/47499257233)；不模拟 runner 强制丢失 |
-| C03 | 工作流进入 main 后，分别提交只有 FluxFeed、前端、Gateway/部署、契约、根共享文件变更的临时 PR | 实际触发集合符合 W02；测试 PR 不夹带工作流变更 | 待工作流进入 main 后执行；当前 PR 含 `.github` 修改，不能证明单路径触发正确 |
+| C03 | 工作流进入 main 后，分别提交只有 FluxFeed、前端、Gateway/部署、契约、根共享文件变更的临时 PR | 实际触发集合符合 W02；测试 PR 不夹带工作流变更 | 已通过：PR #22 合并后实际创建草稿 PR #24～#28，13 条工作流全部成功且触发集合精确匹配；见 [C03 复验报告](VALIDATION-20261207-C03.md) |
 
 本轮不新增重复的 G02/P6 业务测试。真实业务用例与一致性边界继续使用 [G02 案例](../g02/CASES.md)及 [P6 验收](../../live-platform/doc/operations/p6-query-worker-acceptance.md)。
