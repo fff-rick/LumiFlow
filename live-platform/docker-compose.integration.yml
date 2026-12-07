@@ -185,3 +185,5 @@ volumes:
   fluxfeed_mysql_data:
   fluxfeed_redis_data:
   fluxfeed_uploads:
+
+# G11 C03 deployment path probe; test only, never merge.
