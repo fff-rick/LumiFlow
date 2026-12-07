@@ -192,3 +192,5 @@ API 暴露 Prometheus 指标，仓库内置 Feed 延迟、缓存、推荐、Kafk
 ## License 与来源说明
 
 FluxFeed 基于 GCFeed 项目进行二次开发。原项目已有的版权、License 与作者归属应继续保留；FluxFeed 的改造重点为 Feed Core 架构、高并发分发、缓存、可靠事件、推荐反馈与系统治理。
+
+<!-- G11 C03 fluxfeed path probe; test only, never merge. -->
